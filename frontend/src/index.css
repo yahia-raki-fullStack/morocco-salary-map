@@ -168,6 +168,9 @@ main { padding: 0 var(--gutter); }
 .map-city.tone-below .dot { fill: var(--cactus); }
 .map-city.tone-level .dot { fill: var(--ink-soft); }
 .map-city.tone-none .dot { fill: #a9a6cf; }
+/* Visitor medians: a hollow dot, so they never read as a published figure. */
+.map-city.tone-visitors .dot { fill: #fff; stroke: var(--majorelle); stroke-width: 2.5; }
+.map-city.tone-visitors:hover .dot { stroke-width: 3.5; }
 .map-ring { fill: none; stroke: var(--citron); stroke-width: 3.5; pointer-events: none; }
 .map-city text { font-size: 20px; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
 .map-city.tone-none text { fill: var(--ink-soft); font-size: 17px; }
@@ -190,6 +193,7 @@ tbody tr { border-bottom: 1px solid var(--rule); }
 .diff { font-weight: 600; }
 tr.tone-above .diff { color: var(--majorelle); }
 tr.tone-below .diff { color: var(--cactus); }
+tr.tone-visitors .diff { color: var(--ink-soft); font-size: 14px; }
 
 /* Charts on the shared log scale */
 .scale-row { display: grid; grid-template-columns: 260px 1fr; gap: 24px; margin: 8px 0 4px; }

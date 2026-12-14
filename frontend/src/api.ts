@@ -95,9 +95,22 @@ export interface SubmissionInput {
   website?: string
 }
 
+/** Fetch with a time limit, so a server that never answers ends in an error message instead of an endless spinner. */
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  try {
+    return await fetch(`/api${path}`, { ...init, signal: AbortSignal.timeout(15000) })
+  } catch (err) {
+    throw new Error(
+      (err as Error).name === 'TimeoutError'
+        ? 'The server took too long to answer.'
+        : 'The server could not be reached. Check your connection.',
+    )
+  }
+}
+
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`/api${path}`, { headers: { Accept: 'application/json' } })
-  if (!res.ok) throw new Error(`API ${path} answered ${res.status}`)
+  const res = await request(path, { headers: { Accept: 'application/json' } })
+  if (!res.ok) throw new Error(`The server answered with an error (${res.status}).`)
   return res.json() as Promise<T>
 }
 
@@ -107,7 +120,7 @@ export const api = {
   benchmarks: () => get<Benchmark[]>('/benchmarks'),
   cities: () => get<City[]>('/cities'),
   async submit(input: SubmissionInput): Promise<{ message: string }> {
-    const res = await fetch('/api/submissions', {
+    const res = await request('/submissions', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(input),

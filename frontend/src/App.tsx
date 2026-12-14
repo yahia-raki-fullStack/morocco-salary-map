@@ -102,7 +102,12 @@ export default function App() {
         <h1>The salary data didn’t load</h1>
         <p>{error}</p>
         <p>
-          Start the app with <code>docker compose up -d</code>, then reload this page.
+          <button type="button" className="btn" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+        </p>
+        <p className="fineprint">
+          Running it yourself? Start it with <code>docker compose up -d</code> first.
         </p>
       </main>
     )

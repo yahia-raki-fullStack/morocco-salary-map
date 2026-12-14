@@ -57,8 +57,19 @@ function labelProps(slug: string, r: number) {
 
 const mid = (c: City) => ((c.index_min ?? 0) + (c.index_max ?? 0)) / 2
 const hasData = (c: City) => c.index_min != null
-const tone = (c: City) => (!hasData(c) ? 'none' : mid(c) > 0 ? 'above' : mid(c) < 0 ? 'below' : 'level')
-const radius = (c: City) => (hasData(c) ? 6 + Math.max(0, mid(c)) / 4 : 3.5)
+/** No published figure, but enough visitors have answered for a median (the API sends one from 3 answers). */
+const fromVisitors = (c: City) => !hasData(c) && c.submissions.median != null
+const tone = (c: City) =>
+  fromVisitors(c) ? 'visitors' : !hasData(c) ? 'none' : mid(c) > 0 ? 'above' : mid(c) < 0 ? 'below' : 'level'
+const radius = (c: City) => (hasData(c) ? 6 + Math.max(0, mid(c)) / 4 : fromVisitors(c) ? 5 : 3.5)
+const answers = (n: number) => `${n} ${n === 1 ? 'answer' : 'answers'}`
+
+/** What one city's figure is, in a sentence, for the map caption and screen readers. */
+function summary(c: City) {
+  if (hasData(c)) return `${difference(c)} compared with the national average`
+  if (fromVisitors(c)) return `median of ${mad(c.submissions.median)} gross a month, from ${answers(c.submissions.count)} by visitors`
+  return 'no figure yet'
+}
 
 function difference(c: City) {
   if (c.index_min == null || c.index_max == null) return ''
@@ -86,7 +97,8 @@ export default function CityMap({
   const ring = useRef<SVGCircleElement>(null)
   const [selected, setSelected] = useState('casablanca')
   const ranked = cities.filter(hasData).sort((a, b) => mid(b) - mid(a))
-  const noData = cities.filter((c) => !hasData(c))
+  const visitorOnly = cities.filter(fromVisitors).sort((a, b) => (b.submissions.median ?? 0) - (a.submissions.median ?? 0))
+  const noData = cities.filter((c) => !hasData(c) && !fromVisitors(c))
   // North to south, so the dots appear in reading order when the map is revealed.
   const byLatitude = [...cities].sort((a, b) => b.lat - a.lat)
   const current = cities.find((c) => c.slug === selected)
@@ -164,7 +176,7 @@ export default function CityMap({
                   tabIndex={0}
                   role="button"
                   aria-pressed={on}
-                  aria-label={`${c.name}: ${hasData(c) ? `${difference(c)} compared with the national average` : 'no figure yet'}`}
+                  aria-label={`${c.name}: ${summary(c)}`}
                   onClick={() => setSelected(c.slug)}
                   onKeyDown={(e) => onCityKey(e, c.slug)}
                 >
@@ -182,10 +194,19 @@ export default function CityMap({
                 <strong>{current.name}</strong>: {difference(current)} compared with the national average, so about{' '}
                 {estimate(current)} a month.
               </>
+            ) : current && fromVisitors(current) ? (
+              <>
+                <strong>{current.name}</strong>: no published figure, but {answers(current.submissions.count)} from
+                visitors give a median of {mad(current.submissions.median)} gross a month. Too few to be sure of, and not
+                checked.
+              </>
             ) : current ? (
               <>
-                <strong>{current.name}</strong>: no published figure yet. <a href="#share">Add your salary</a> to help
-                fill it in.
+                <strong>{current.name}</strong>: no published figure yet
+                {current.submissions.count > 0
+                  ? `, and ${answers(current.submissions.count)} from visitors so far (a median shows at 3)`
+                  : ''}
+                . <a href="#share">Add your salary</a> to help fill it in.
               </>
             ) : null}
           </figcaption>
@@ -223,6 +244,22 @@ export default function CityMap({
                   <td className="num">{estimate(c)}</td>
                 </tr>
               ))}
+              {visitorOnly.map((c) => (
+                <tr
+                  key={c.slug}
+                  className={`tone-visitors ${c.slug === selected ? 'on' : ''}`}
+                  onClick={() => setSelected(c.slug)}
+                >
+                  <th scope="row">
+                    <button type="button" onClick={() => setSelected(c.slug)} aria-pressed={c.slug === selected}>
+                      {c.name}
+                    </button>
+                    <span className="sub-note">{answers(c.submissions.count)} from visitors, not checked</span>
+                  </th>
+                  <td className="num diff">from visitors</td>
+                  <td className="num">{mad(c.submissions.median)} median</td>
+                </tr>
+              ))}
             </tbody>
           </table>
           <p className="fineprint">
@@ -233,10 +270,12 @@ export default function CityMap({
             </a>
             .
           </p>
-          <p className="fineprint">
-            No public figure yet for {noData.map((c) => c.name).join(', ')}.{' '}
-            <a href="#share">Add your salary</a> to fill them in: a city shows a median once 3 people have answered.
-          </p>
+          {noData.length > 0 && (
+            <p className="fineprint">
+              No figure yet for {noData.map((c) => c.name).join(', ')}. <a href="#share">Add your salary</a> to fill
+              them in: a city shows a median once 3 people have answered.
+            </p>
+          )}
         </div>
       </div>
     </section>

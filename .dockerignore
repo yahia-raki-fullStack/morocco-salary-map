@@ -1,0 +1,9 @@
+**/node_modules
+**/vendor
+**/.git
+frontend/dist
+backend/.env
+backend/storage/logs/*
+backend/database/database.sqlite
+graphify-out
+.env

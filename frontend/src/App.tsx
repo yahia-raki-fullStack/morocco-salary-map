@@ -52,6 +52,25 @@ export default function App() {
     return map
   }, [overview])
 
+  // Every scroll trigger remembers where its section was. When the page changes height (a filtered job list,
+  // "Show all", the other sector tab, fonts loading), recompute them all, or a reveal waits at a spot the
+  // section has left and the chart stays empty.
+  useEffect(() => {
+    if (!ready) return
+    const page = document.querySelector('main')
+    if (!page) return
+    let timer = 0
+    const ro = new ResizeObserver(() => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => ScrollTrigger.refresh(), 120)
+    })
+    ro.observe(page)
+    return () => {
+      clearTimeout(timer)
+      ro.disconnect()
+    }
+  }, [ready])
+
   // The nav marks the section being read, and slides away while reading down so it never covers a chart.
   useGSAP(
     () => {
@@ -68,8 +87,6 @@ export default function App() {
         onUpdate: (t) => (t.direction === 1 ? hide.play() : hide.reverse()),
         onLeaveBack: () => hide.reverse(),
       })
-      // Fonts change heights after they load; recompute every trigger once they have.
-      document.fonts?.ready.then(() => ScrollTrigger.refresh())
       // Tabbing back into the nav brings it back.
       const el = nav.current
       const show = () => hide.reverse()

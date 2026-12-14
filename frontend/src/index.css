@@ -78,39 +78,50 @@ code { background: var(--haze); padding: 1px 6px; border-radius: 4px; }
 .hero h1 { font-size: clamp(42px, 7.5vw, 104px); line-height: 0.98; letter-spacing: -0.035em; }
 .hero-lede { font-size: clamp(17px, 1.6vw, 20px); max-width: 60ch; margin: 22px 0 0; color: #e6e4ff; font-weight: 300; }
 
-.swarm { margin-top: 40px; width: 100%; min-width: 0; overflow: hidden; }
-.swarm svg { display: block; overflow: visible; cursor: pointer; touch-action: pan-y; border-radius: 8px; }
-.swarm svg:focus { outline: none; }
-.swarm svg:focus-visible { outline: 3px solid var(--citron); outline-offset: 6px; }
-.tick { stroke: rgba(255,255,255,0.16); }
-.tick-label { fill: #d6d3ff; font-size: 13px; }
-.ref-line line { stroke: var(--citron); stroke-dasharray: 3 4; }
-.ref-label { fill: var(--citron); font-size: 13px; font-weight: 500; }
-.swarm-dot.kind-paid { fill: var(--citron); }
-.swarm-dot.kind-ask { fill: var(--majorelle); stroke: #fff; stroke-width: 1.6; }
-.swarm-dot.kind-rough { fill: rgba(255,255,255,0.35); }
-.note { pointer-events: none; }
-.note-leader { stroke: rgba(255,255,255,0.55); stroke-width: 1; }
-.note-role { fill: #fff; font-size: 13px; font-weight: 500; }
-.note-value { fill: #d6d3ff; font-size: 13px; }
-.note-stack { fill: #fff; font-size: 13px; }
-.axis-caption text { fill: #b9b4f5; font-size: 12px; }
-.halo { fill: none; stroke: #fff; stroke-width: 2.5; pointer-events: none; }
-
-.readout { margin-top: 16px; font-size: 16px; color: #e6e4ff; }
-.readout p { margin: 0; max-width: 90ch; }
-/* Room for two lines, so pointing at a job never pushes the page down. */
-.readout-line { min-height: 3.2em; }
-.readout .legend-line { margin-top: 10px; }
-.readout strong { color: #fff; font-weight: 600; }
+/* The pay ladder: one rung per landmark, bars on a straight scale so the gaps look as big as they are. */
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 48px; align-items: start; margin-top: 44px; }
+@media (max-width: 960px) { .hero-grid { grid-template-columns: 1fr; gap: 28px; } .you { order: -1; } }
+.ladder {
+  --label: 270px; --value: 72px; --gap: 16px; --p: 0;
+  --lead: calc(var(--label) + var(--gap)); --tail: calc(var(--value) + var(--gap));
+  position: relative; list-style: none; margin: 0; padding: 0;
+}
+.rung { display: grid; grid-template-columns: var(--label) 1fr var(--value); gap: var(--gap); align-items: center; padding: 7px 0; transition: opacity 0.3s; }
+.rung-label { font-size: 16px; color: #fff; }
+.rung-track { position: relative; height: 14px; }
+.rung-bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 7px 7px 0; background: var(--citron); }
+.rung-value { text-align: right; font-weight: 600; font-size: 16px; }
+.rung.kind-marker .rung-label, .rung.kind-marker .rung-value { color: #cfcbff; font-weight: 400; }
+.rung.kind-marker .rung-bar { top: 6px; bottom: 6px; background: rgba(255,255,255,0.45); border-radius: 0; }
+.rung.kind-wage .rung-bar { background: #fff; }
+.rung.over-you { opacity: 0.45; }
+.you-marker {
+  position: absolute; top: -8px; bottom: -8px; width: 2px; background: #fff; pointer-events: none;
+  left: calc(var(--lead) + (100% - var(--lead) - var(--tail)) * var(--p));
+}
+.you-marker span {
+  position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -4px); white-space: nowrap;
+  background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 4px;
+}
+@media (max-width: 640px) {
+  /* Phones: the job name sits above its bar. */
+  .ladder { --label: 0px; --gap: 10px; --lead: 0px; --value: 64px; }
+  .rung { grid-template-columns: 1fr var(--value); row-gap: 2px; padding: 6px 0; }
+  .rung-label { grid-column: 1 / -1; font-size: 15px; }
+}
+.ladder-note { margin: 18px 0 0; font-size: 14px; color: #cfcbff; }
+.you { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; padding: 20px; display: grid; gap: 12px; }
+.you label { font-size: 15px; color: #e6e4ff; }
+.you input[type=number] { font-size: 22px; font-weight: 600; border-color: transparent; }
+.you input[type=range] { width: 100%; accent-color: var(--citron); padding: 0; border: 0; background: none; min-height: 32px; }
+.verdict { margin: 0; font-size: 15px; color: #e6e4ff; min-height: 6.4em; }
 .hint { color: #cfcbff; }
-@media (max-width: 600px) { .readout-line { min-height: 4.8em; } }
 .hero .source-tag { color: var(--citron); }
 
-.facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin: 28px 0 0; padding-top: 24px; border-top: 1px solid rgba(255,255,255,0.2); }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin: 28px 0 0; padding-top: 24px; border-top: 1px solid rgba(255,255,255,0.2); }
 .facts dt { font-size: 14px; color: #cfcbff; }
 .facts dd { margin: 2px 0 0; font-size: clamp(20px, 2vw, 26px); font-weight: 500; }
-@media (max-width: 860px) { .facts { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .facts { grid-template-columns: 1fr; gap: 14px; } }
 
 /* Shared legend keys */
 .legend-line { font-size: 14px; color: var(--ink-soft); }
@@ -305,3 +316,4 @@ input:focus, select:focus { border-color: var(--majorelle); outline: none; box-s
 /* Loading looks like the top of the page, so the content arrives without a flash of white. */
 .loading { min-height: 80vh; background: var(--majorelle); color: #fff; padding: clamp(96px, 12vw, 150px) var(--gutter) 48px; }
 .loading-text { font-size: clamp(28px, 4vw, 44px); font-weight: 600; margin: 0; opacity: 0.85; }
+.you input[type=number]::placeholder { color: #a9a6cf; font-weight: 400; }

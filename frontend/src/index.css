@@ -104,9 +104,13 @@ main { padding: 0 var(--gutter); }
 .unverified { font-style: normal; }
 
 /* Cities */
-.cities { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 48px; align-items: start; }
+.cities { display: grid; grid-template-columns: 1.15fr 1fr; gap: 40px; align-items: start; }
 @media (max-width: 900px) { .cities { grid-template-columns: 1fr; } }
-.map { width: 100%; height: auto; max-height: 640px; }
+.map { width: 100%; height: auto; }
+.map { border-radius: 10px; }
+.map-sea { fill: #dcdaf3; }
+.map-neighbour { fill: #f1f0f5; stroke: #d3d1e6; stroke-width: 1; }
+.map-land { fill: #fff; stroke: var(--majorelle); stroke-width: 1.6; stroke-linejoin: round; }
 .map-city { cursor: pointer; }
 .map-city circle:not(.map-ring) { stroke: #fff; stroke-width: 1.5; }
 .map-city.tone-above circle:not(.map-ring) { fill: var(--majorelle); }

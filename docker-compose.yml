@@ -38,7 +38,7 @@ services:
       DB_DATABASE: salary_map
       DB_USERNAME: salary_map
       DB_PASSWORD: ${DB_PASSWORD}
-      CACHE_STORE: database
+      CACHE_STORE: file
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
 

@@ -1,23 +1,33 @@
 import { useState } from 'react'
+import { geoMercator, geoPath } from 'd3-geo'
+import type { Feature, FeatureCollection } from 'geojson'
 import type { City, Source } from '../api'
 import { mad, signedPct } from '../format'
 import SourceTag from './SourceTag'
+import shapes from '../data/morocco-map.json'
 
-// Equirectangular projection corrected for latitude, so distances look right.
-const LNG_MIN = -16.9, LNG_MAX = -1.2, LAT_MIN = 23.0, LAT_MAX = 36.2
-const K = Math.cos((30 * Math.PI) / 180)
+// Morocco's outline from Natural Earth (see scripts/build-map.mjs), fitted to a fixed-width frame.
+const morocco = shapes.morocco as Feature
+const neighbours = shapes.neighbours as FeatureCollection
 const W = 520
-const H = Math.round(((LAT_MAX - LAT_MIN) / ((LNG_MAX - LNG_MIN) * K)) * W)
-const project = (lat: number, lng: number) => ({
-  x: ((lng - LNG_MIN) / (LNG_MAX - LNG_MIN)) * W,
-  y: ((LAT_MAX - lat) / (LAT_MAX - LAT_MIN)) * H,
-})
+const PAD = 12
+const projection = geoMercator().fitWidth(W - PAD * 2, morocco)
+const outline = geoPath(projection)
+const [[, top], [, bottom]] = outline.bounds(morocco)
+const H = Math.ceil(bottom - top + PAD * 2)
+projection.translate([projection.translate()[0] + PAD, projection.translate()[1] - top + PAD])
+const project = (lat: number, lng: number) => {
+  const [x, y] = projection([lng, lat]) ?? [0, 0]
+  return { x, y }
+}
+const moroccoPath = outline(morocco) ?? ''
+const neighbourPaths = neighbours.features.map((f) => outline(f) ?? '')
 
 // Label placement so names in the crowded north don't collide. Default is to the right.
 const LABEL_SIDE: Record<string, 'left' | 'upleft' | 'above' | 'below'> = {
   tanger: 'left',
   kenitra: 'above',
-  rabat: 'upleft',
+  rabat: 'left',
   casablanca: 'below',
   'el-jadida': 'left',
   meknes: 'below',
@@ -78,6 +88,11 @@ export default function CityMap({
 
       <div className="cities">
         <svg className="map" viewBox={`-90 -16 ${W + 170} ${H + 34}`} role="img" aria-label="Map of Moroccan cities by pay level">
+          <rect x={-90} y={-16} width={W + 170} height={H + 34} className="map-sea" />
+          {neighbourPaths.map((d, i) => (
+            <path key={i} d={d} className="map-neighbour" />
+          ))}
+          <path d={moroccoPath} className="map-land" />
           {cities.map((c) => {
             const p = project(c.lat, c.lng)
             const r = c.index_min != null ? 6 + Math.max(0, mid(c)) / 4 : 3.5
@@ -137,7 +152,11 @@ export default function CityMap({
           </table>
           <p className="fineprint">
             Differences from <SourceTag source={src} />. Estimates use the national average of {mad(nationalAverage)}{' '}
-            from Paylab.
+            from Paylab. Map outline from{' '}
+            <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">
+              Natural Earth
+            </a>
+            .
           </p>
           <p className="fineprint">
             No public figure yet for {noData.map((c) => c.name).join(', ')}.{' '}

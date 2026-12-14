@@ -6,6 +6,7 @@ import { useGSAP } from '@gsap/react'
 import type { Benchmark, Sector, Source } from '../api'
 import { describe, kindOf, kmad, logPos, mainValue, SCALE_TICKS } from '../format'
 import { DUR, EASE, reduceMotion } from '../motion'
+import { experienceLabel, roleName, sectorName, startEdge, useLang } from '../i18n'
 import SourceTag from './SourceTag'
 
 type Sort = 'high' | 'low' | 'az'
@@ -20,6 +21,8 @@ export default function RoleExplorer({
   sectors: Sector[]
   sources: Record<string, Source>
 }) {
+  const { t, lang } = useLang()
+  const tj = t.jobs
   const root = useRef<HTMLElement>(null)
   const flipState = useRef<Flip.FlipState | null>(null)
   const reveals = useRef<ScrollTrigger[]>([])
@@ -34,23 +37,23 @@ export default function RoleExplorer({
     const list = benchmarks.filter(
       (b) =>
         (sector === 'all' || b.sector.key === sector) &&
-        (!q || b.role.toLowerCase().includes(q)) &&
+        (!q || b.role.toLowerCase().includes(q) || roleName(b.role).toLowerCase().includes(q)) &&
         (!hideRough || kindOf(sources[b.source]) !== 'rough'),
     )
     list.sort((a, b) =>
-      sort === 'az' ? a.role.localeCompare(b.role) : sort === 'high' ? mainValue(b) - mainValue(a) : mainValue(a) - mainValue(b),
+      sort === 'az' ? roleName(a.role).localeCompare(roleName(b.role), lang) : sort === 'high' ? mainValue(b) - mainValue(a) : mainValue(a) - mainValue(b),
     )
     return list
-  }, [benchmarks, sources, query, sector, sort, hideRough])
+  }, [benchmarks, sources, query, sector, sort, hideRough, lang])
 
   const visible = showAll ? filtered : filtered.slice(0, PAGE)
   const visibleKey = visible.map((b) => b.id).join(',')
 
-  // Bars grow from the left as rows scroll into view, the first time only.
+  // Bars grow from their start edge (left, or right in Arabic) as rows scroll into view, the first time only.
   useGSAP(
     () => {
       if (reduceMotion) return
-      gsap.set('.jobs .mark-range', { scaleX: 0, transformOrigin: 'left center' })
+      gsap.set('.jobs .mark-range', { scaleX: 0, transformOrigin: `${startEdge()} center` })
       gsap.set('.jobs .mark-dot, .jobs .mark-median', { scale: 0 })
       reveals.current = ScrollTrigger.batch('.job', {
         start: 'top 92%',
@@ -97,72 +100,65 @@ export default function RoleExplorer({
       set(v)
     }
 
-  const empty = query.trim()
-    ? `No figure for “${query.trim()}” yet.`
-    : hideRough
-      ? 'Only unverified figures here so far.'
-      : 'No figure here yet.'
+  const empty = query.trim() ? tj.emptyQuery(query.trim()) : hideRough ? tj.emptyRough : tj.empty
 
   return (
     <section className="section" id="jobs" ref={root}>
       <div className="section-head">
-        <h2>Look up a job</h2>
-        <p className="lede">
-          A solid dot is an average salary. A bar is a range: the middle half of answers, or a published low and high.
-          Faded, striped bars come from pages that cite no survey, so treat them as rough.
-        </p>
+        <h2>{tj.title}</h2>
+        <p className="lede">{tj.lede}</p>
       </div>
 
       <div className="controls">
         <label className="field search">
-          <span>Job</span>
+          <span>{tj.job}</span>
           <input
             type="search"
-            placeholder="Nurse, developer, accountant"
+            placeholder={tj.placeholder}
             value={query}
             onChange={(e) => change(setQuery)(e.target.value)}
           />
         </label>
         <label className="field">
-          <span>Sector</span>
+          <span>{tj.sector}</span>
           <select value={sector} onChange={(e) => change(setSector)(e.target.value)}>
-            <option value="all">All sectors</option>
+            <option value="all">{tj.allSectors}</option>
             {sectors
               .filter((s) => s.benchmark_count > 0)
               .map((s) => (
                 <option key={s.key} value={s.key}>
-                  {s.name} ({s.benchmark_count})
+                  {sectorName(s.key, s.name)} ({s.benchmark_count})
                 </option>
               ))}
           </select>
         </label>
         <label className="field">
-          <span>Order</span>
+          <span>{tj.order}</span>
           <select value={sort} onChange={(e) => change(setSort)(e.target.value as Sort)}>
-            <option value="high">Highest paid first</option>
-            <option value="low">Lowest paid first</option>
-            <option value="az">A to Z</option>
+            <option value="high">{tj.high}</option>
+            <option value="low">{tj.low}</option>
+            <option value="az">{tj.az}</option>
           </select>
         </label>
         <label className="check">
           <input type="checkbox" checked={hideRough} onChange={(e) => change(setHideRough)(e.target.checked)} />
-          <span>Hide unverified figures</span>
+          <span>{tj.hideRough}</span>
         </label>
       </div>
 
       <p className="count" aria-live="polite">
         {filtered.length === 0
-          ? 'No figures match.'
+          ? tj.noMatch
           : visible.length < filtered.length
-            ? `Showing ${visible.length} of ${filtered.length} figures`
-            : `${filtered.length} ${filtered.length === 1 ? 'figure' : 'figures'}`}
+            ? tj.showing(visible.length, filtered.length)
+            : tj.count(filtered.length)}
       </p>
 
       <div className="scale-row" aria-hidden>
         <span />
         <div className="scale">
           {SCALE_TICKS.map((t) => (
-            <span key={t} style={{ left: `${logPos(t)}%` }}>
+            <span key={t} style={{ insetInlineStart: `${logPos(t)}%` }}>
               {kmad(t)}
             </span>
           ))}
@@ -178,28 +174,28 @@ export default function RoleExplorer({
           return (
             <li key={b.id} className={`job kind-${kind}`} data-flip-id={b.id}>
               <div className="job-name">
-                <strong>{b.role}</strong>
+                <strong>{roleName(b.role)}</strong>
                 <span>
-                  {b.sector.name}
-                  {b.experience ? `, ${b.experience}` : ''}
+                  {sectorName(b.sector.key, b.sector.name)}
+                  {b.experience ? `${lang === 'ar' ? '، ' : ', '}${experienceLabel(b.experience)}` : ''}
                 </span>
               </div>
               <div className="job-chart">
                 <div className="track">
                   {SCALE_TICKS.map((t) => (
-                    <i key={t} style={{ left: `${logPos(t)}%` }} />
+                    <i key={t} style={{ insetInlineStart: `${logPos(t)}%` }} />
                   ))}
                   {b.average != null ? (
-                    <span className="mark-dot" style={{ left: `${logPos(b.average)}%` }} />
+                    <span className="mark-dot" style={{ insetInlineStart: `${logPos(b.average)}%` }} />
                   ) : (
                     <>
                       {lo != null && hi != null && (
                         <span
                           className="mark-range"
-                          style={{ left: `${logPos(lo)}%`, width: `max(4px, ${logPos(hi) - logPos(lo)}%)` }}
+                          style={{ insetInlineStart: `${logPos(lo)}%`, width: `max(4px, ${logPos(hi) - logPos(lo)}%)` }}
                         />
                       )}
-                      {b.median != null && <span className="mark-median" style={{ left: `${logPos(b.median)}%` }} />}
+                      {b.median != null && <span className="mark-median" style={{ insetInlineStart: `${logPos(b.median)}%` }} />}
                     </>
                   )}
                 </div>
@@ -214,7 +210,8 @@ export default function RoleExplorer({
 
       {filtered.length === 0 && (
         <p className="empty">
-          {empty} <a href="#share">Add your salary</a> and it will count towards your city.
+          {empty} <a href="#share">{t.cities.addLink}</a>
+          {tj.emptyTail}
         </p>
       )}
       {filtered.length > PAGE && (
@@ -229,7 +226,7 @@ export default function RoleExplorer({
             if (showAll) requestAnimationFrame(() => btn.scrollIntoView({ block: 'center' }))
           }}
         >
-          {showAll ? `Show the first ${PAGE}` : `Show all ${filtered.length} figures`}
+          {showAll ? tj.showFirst(PAGE) : tj.showAll(filtered.length)}
         </button>
       )}
     </section>

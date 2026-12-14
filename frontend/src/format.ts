@@ -1,10 +1,20 @@
 import type { Benchmark, Source } from './api'
+import { currentLang, t } from './i18n'
 
-const nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+// Latin digits in every language, as Moroccan Arabic writing uses them; French groups thousands with a thin space.
+const FORMATS = {
+  en: new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }),
+  fr: new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }),
+  ar: new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }),
+}
+const nf = () => FORMATS[currentLang()]
 
-export const mad = (n: number | null | undefined) => (n == null ? '–' : `${nf.format(n)} MAD`)
-export const num = (n: number | null | undefined) => (n == null ? '–' : nf.format(n))
-export const kmad = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n))
+export const num = (n: number | null | undefined) => (n == null ? '–' : nf().format(n))
+export const mad = (n: number | null | undefined) => (n == null ? '–' : `${num(n)} ${t().currency}`)
+export const kmad = (n: number) => (n >= 1000 ? t().thousand(Math.round(n / 100) / 10) : String(n))
+/** "8,580 to 9,260 MAD": the unit once, at the end. */
+export const madRange = (lo: number | null, hi: number | null) =>
+  lo === hi ? mad(lo) : `${t().range(num(lo), num(hi))} ${t().currency}`
 
 export const signedPct = (n: number) => (n > 0 ? `+${n}%` : `${n < 0 ? '−' : ''}${Math.abs(n)}%`)
 
@@ -22,20 +32,6 @@ export const SCALE_MAX = 65000
 export const logPos = logScale(SCALE_MIN, SCALE_MAX)
 export const SCALE_TICKS = [3000, 5000, 10000, 20000, 40000]
 
-export const basisLabel: Record<string, string> = {
-  gross: 'gross pay',
-  net: 'net pay',
-  expectation: 'what candidates ask for',
-  unspecified: 'gross or net not stated',
-}
-
-/** How far to trust a figure, in words a visitor understands. */
-export const trustLabel: Record<string, string> = {
-  high: 'official',
-  medium: 'large survey',
-  low: 'unverified',
-}
-
 /** Paid salaries, salary expectations, and figures we can't verify are drawn differently everywhere. */
 export type Kind = 'paid' | 'ask' | 'rough'
 export function kindOf(source?: Source): Kind {
@@ -52,8 +48,9 @@ export function mainValue(b: Benchmark) {
 }
 
 export function describe(b: Benchmark) {
-  if (b.average != null) return `${mad(b.average)} average`
-  if (b.median != null && b.q1 != null && b.q3 != null) return `${mad(b.median)} median, middle half ${num(b.q1)} to ${num(b.q3)}`
-  if (b.median != null) return `${mad(b.median)} median`
-  return `${num(b.min)} to ${mad(b.max)}`
+  const f = t().figure
+  if (b.average != null) return f.average(mad(b.average))
+  if (b.median != null && b.q1 != null && b.q3 != null) return f.medianMid(mad(b.median), num(b.q1), num(b.q3))
+  if (b.median != null) return f.median(mad(b.median))
+  return madRange(b.min, b.max)
 }

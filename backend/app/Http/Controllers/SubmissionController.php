@@ -38,7 +38,10 @@ class SubmissionController extends Controller
         $count = $city->submissions()->count();
         $left = max(0, SalaryController::MIN_SUBMISSIONS_FOR_MEDIAN - $count);
 
+        // The page writes its own message from count and needed, in the visitor's language; message stays for other clients.
         return response()->json([
+            'count' => $count,
+            'needed' => SalaryController::MIN_SUBMISSIONS_FOR_MEDIAN,
             'message' => $left > 0
                 ? "Saved. {$city->name} needs {$left} more ".($left === 1 ? 'answer' : 'answers').' before its community median appears.'
                 : "Saved. {$city->name} now has {$count} answers in its community median.",

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import gsap from 'gsap'
-import { api, type Benchmark, type City, type Sector } from '../api'
+import { api, SubmitError, type Benchmark, type City, type Sector } from '../api'
+import { cityName, roleName, sectorName, useLang } from '../i18n'
 import { DUR, EASE } from '../motion'
 
 export default function SubmitForm({
@@ -14,9 +15,16 @@ export default function SubmitForm({
   benchmarks: Benchmark[]
   onSubmitted: () => void
 }) {
+  const { t, lang } = useLang()
+  const tf = t.form
   const [status, setStatus] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
   const [message, setMessage] = useState('')
-  const roles = useMemo(() => [...new Set(benchmarks.map((b) => b.role))].sort(), [benchmarks])
+  const [saved, setSaved] = useState<{ slug: string; count: number; needed: number } | null>(null)
+  const roles = useMemo(
+    () => [...new Set(benchmarks.map((b) => roleName(b.role)))].sort((a, b) => a.localeCompare(b, lang)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [benchmarks, lang],
+  )
   const thanks = useRef<HTMLDivElement>(null)
   const firstField = useRef<HTMLInputElement>(null)
   const returning = useRef(false)
@@ -33,6 +41,15 @@ export default function SubmitForm({
     }
   }, [status])
 
+  // Worded at render time, so switching language after saving rewords it too.
+  const savedCity = saved && cities.find((c) => c.slug === saved.slug)
+  const where = savedCity ? cityName(savedCity.slug, savedCity.name) : (saved?.slug ?? '')
+  const savedMessage = !saved
+    ? ''
+    : saved.needed > saved.count
+      ? tf.needsMore(where, saved.needed - saved.count)
+      : tf.counted(where, saved.count)
+
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
@@ -46,11 +63,13 @@ export default function SubmitForm({
         monthly_gross: Number(f.get('monthly_gross')),
         website: String(f.get('website') ?? ''),
       })
-      setMessage(res.message)
+      setSaved({ slug: String(f.get('city') ?? ''), count: res.count, needed: res.needed })
       setStatus('done')
       onSubmitted()
     } catch (err) {
-      setMessage((err as Error).message)
+      setMessage(
+        err instanceof SubmitError ? (err.field === 'monthly_gross' ? tf.errPay : tf.errOther) : (err as Error).message,
+      )
       setStatus('error')
     }
   }
@@ -58,17 +77,14 @@ export default function SubmitForm({
   return (
     <section className="section share" id="share">
       <div className="section-head">
-        <h2>Add your salary</h2>
-        <p className="lede">
-          No name, no email, no account. We keep only the five answers below, and a city shows a median only once 3
-          people have answered, so no one’s pay can be picked out.
-        </p>
+        <h2>{tf.title}</h2>
+        <p className="lede">{tf.lede}</p>
       </div>
 
       {status === 'done' ? (
         <div className="thanks" role="status" tabIndex={-1} ref={thanks}>
-          <p className="thanks-title">Salary added.</p>
-          <p>{message}</p>
+          <p className="thanks-title">{tf.thanks}</p>
+          <p>{savedMessage}</p>
           <button
             type="button"
             className="btn quiet"
@@ -77,14 +93,14 @@ export default function SubmitForm({
               setStatus('idle')
             }}
           >
-            Add another salary
+            {tf.another}
           </button>
         </div>
       ) : (
         <form className="share-form" onSubmit={onSubmit}>
           <label className="field wide">
-            <span>Job title</span>
-            <input ref={firstField} name="role" list="role-list" required minLength={2} maxLength={80} placeholder="Full-stack developer" />
+            <span>{tf.job}</span>
+            <input ref={firstField} name="role" list="role-list" required minLength={2} maxLength={80} placeholder={tf.jobPlaceholder} />
             <datalist id="role-list">
               {roles.map((r) => (
                 <option key={r} value={r} />
@@ -92,37 +108,37 @@ export default function SubmitForm({
             </datalist>
           </label>
           <label className="field">
-            <span>Sector</span>
+            <span>{tf.sector}</span>
             <select name="sector" required defaultValue="">
               <option value="" disabled>
-                Choose a sector
+                {tf.chooseSector}
               </option>
               {sectors.map((s) => (
                 <option key={s.key} value={s.key}>
-                  {s.name}
+                  {sectorName(s.key, s.name)}
                 </option>
               ))}
             </select>
           </label>
           <label className="field">
-            <span>City</span>
+            <span>{tf.city}</span>
             <select name="city" required defaultValue="">
               <option value="" disabled>
-                Choose a city
+                {tf.chooseCity}
               </option>
               {cities.map((c) => (
                 <option key={c.slug} value={c.slug}>
-                  {c.name}
+                  {cityName(c.slug, c.name)}
                 </option>
               ))}
             </select>
           </label>
           <label className="field">
-            <span>Years of experience</span>
+            <span>{tf.years}</span>
             <input name="experience_years" type="number" inputMode="numeric" min={0} max={50} required placeholder="3" />
           </label>
           <label className="field">
-            <span>Gross pay a month, in MAD</span>
+            <span>{tf.pay}</span>
             <input
               name="monthly_gross"
               type="number"
@@ -134,14 +150,14 @@ export default function SubmitForm({
               aria-describedby="gross-hint"
             />
             <small id="gross-hint" className="field-hint">
-              Before tax and social security, including regular bonuses.
+              {tf.payHint}
             </small>
           </label>
           {/* Honeypot: people never see this field, bots fill it in. */}
           <input name="website" className="hp" tabIndex={-1} autoComplete="off" aria-hidden />
           <div className="form-end">
             <button className="btn" disabled={status === 'sending'}>
-              {status === 'sending' ? 'Adding your salary…' : 'Add my salary'}
+              {status === 'sending' ? tf.sending : tf.submit}
             </button>
             {status === 'error' && (
               <p className="error" role="alert">

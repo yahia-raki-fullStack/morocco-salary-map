@@ -3,8 +3,9 @@ import gsap from 'gsap'
 import { SplitText } from 'gsap/SplitText'
 import { useGSAP } from '@gsap/react'
 import type { Benchmark, Overview, Source } from '../api'
-import { mainValue, num } from '../format'
+import { mad, mainValue, num } from '../format'
 import { DUR, EASE } from '../motion'
+import { roleName, startEdge, useLang } from '../i18n'
 import SourceTag from './SourceTag'
 
 /** Jobs most readers know, from the one large survey of gross pay, so every rung measures the same thing. */
@@ -14,7 +15,8 @@ const LANDMARK_JOBS = ['Chief Executive Officer', 'Software Engineer', 'Pilot', 
 const LADDER_MAX = 25000
 const SLIDER = { min: 2000, max: 25000, step: 100 }
 
-type Rung = { key: string; label: string; value: number; kind: 'job' | 'marker' | 'wage' }
+type Marker = 'p90' | 'average' | 'smig' | 'p10'
+type Rung = { key: string; value: number; kind: 'job' | 'marker' | 'wage'; role?: string; marker?: Marker }
 
 export default function Hero({
   overview,
@@ -25,6 +27,8 @@ export default function Hero({
   benchmarks: Benchmark[]
   sources: Record<string, Source>
 }) {
+  const { t, lang } = useLang()
+  const h = t.hero
   const root = useRef<HTMLElement>(null)
   const ladder = useRef<HTMLOListElement>(null)
   const [input, setInput] = useState('')
@@ -39,19 +43,20 @@ export default function Hero({
   const rungs = useMemo<Rung[]>(() => {
     const jobs = LANDMARK_JOBS.flatMap((role) => {
       const b = paidJobs.find((j) => j.role === role)
-      return b ? [{ key: `job-${b.id}`, label: b.role, value: b.average!, kind: 'job' as const }] : []
+      return b ? [{ key: `job-${b.id}`, role: b.role, value: b.average!, kind: 'job' as const }] : []
     })
     return [
       ...jobs,
-      { key: 'p90', label: '9 in 10 workers earn less than this', value: p90, kind: 'marker' as const },
-      { key: 'avg', label: 'Average pay', value: avg, kind: 'marker' as const },
-      { key: 'smig', label: 'Legal minimum wage', value: smig, kind: 'wage' as const },
-      { key: 'p10', label: '1 in 10 workers earns less than this', value: p10, kind: 'marker' as const },
+      { key: 'p90', marker: 'p90' as const, value: p90, kind: 'marker' as const },
+      { key: 'avg', marker: 'average' as const, value: avg, kind: 'marker' as const },
+      { key: 'smig', marker: 'smig' as const, value: smig, kind: 'wage' as const },
+      { key: 'p10', marker: 'p10' as const, value: p10, kind: 'marker' as const },
     ]
       .filter((r) => r.value > 0)
       .sort((a, b) => b.value - a.value)
   }, [paidJobs, avg, smig, p10, p90])
 
+  const label = (r: Rung) => (r.role ? roleName(r.role) : h[r.marker!])
   const top = rungs.find((r) => r.kind === 'job')
   const pay = Number(input)
   const hasPay = input.trim() !== '' && pay > 0
@@ -66,8 +71,8 @@ export default function Hero({
         .from('.hero-ar', { y: 14, opacity: 0, duration: DUR.base })
         .from(split.words, { yPercent: 110, duration: DUR.slow, stagger: 0.07 }, 0.05)
         .from('.hero-lede', { y: 14, opacity: 0, duration: DUR.base }, 0.4)
-        .from('.rung-bar', { scaleX: 0, transformOrigin: 'left center', duration: DUR.slow, stagger: { each: 0.08, from: 'end' } }, 0.6)
-        .from('.rung-label, .rung-value', { opacity: 0, x: -8, duration: DUR.base, stagger: { each: 0.04, from: 'end' } }, 0.7)
+        .from('.rung-bar', { scaleX: 0, transformOrigin: `${startEdge()} center`, duration: DUR.slow, stagger: { each: 0.08, from: 'end' } }, 0.6)
+        .from('.rung-label, .rung-value', { opacity: 0, x: lang === 'ar' ? 8 : -8, duration: DUR.base, stagger: { each: 0.04, from: 'end' } }, 0.7)
         .from('.you, .ladder-note, .facts > div', { y: 12, opacity: 0, duration: DUR.base, stagger: 0.08 }, 1.3)
     },
     { scope: root },
@@ -92,26 +97,29 @@ export default function Hero({
   const verdict = useMemo(() => {
     if (!hasPay) return null
     const lines: string[] = []
-    if (pay < smig) lines.push(`That is below the legal minimum wage of ${num(smig)} MAD for a full-time job.`)
-    if (pay < p10) lines.push('That puts you among the lowest-paid 10% of workers.')
-    else if (pay > p90) lines.push('That puts you among the best-paid 10% of workers.')
-    else lines.push('That is within the middle 80% of workers.')
+    if (pay < smig) lines.push(h.belowSmig(mad(smig)))
+    if (pay < p10) lines.push(h.low10)
+    else if (pay > p90) lines.push(h.top10)
+    else lines.push(h.middle)
     const diff = Math.round((pay / avg - 1) * 100)
     lines.push(
       pay / avg >= 2
-        ? `It is about ${(pay / avg).toFixed(1)} times the average of ${num(avg)} MAD.`
+        ? h.timesAverage((pay / avg).toFixed(1), mad(avg))
         : Math.abs(diff) < 3
-        ? `It is about the average of ${num(avg)} MAD.`
-        : `It is ${Math.abs(diff)}% ${diff > 0 ? 'above' : 'below'} the average of ${num(avg)} MAD.`,
+          ? h.aboutAverage(mad(avg))
+          : diff > 0
+            ? h.aboveAverage(diff, mad(avg))
+            : h.belowAverage(-diff, mad(avg)),
     )
     const nearest = [...paidJobs].sort(
       (a, b) => Math.abs(Math.log(mainValue(a) / pay)) - Math.abs(Math.log(mainValue(b) / pay)),
     )[0]
     // Only name a job when it really is close (within 15%); the survey has few jobs in the middle of the range.
-    if (nearest && Math.abs(nearest.average! / pay - 1) <= 0.15)
-      lines.push(`Close to the average for ${nearest.role} (${num(nearest.average)} MAD).`)
+    if (nearest && Math.abs(nearest.average! / pay - 1) <= 0.15) lines.push(h.closeTo(roleName(nearest.role), mad(nearest.average)))
     return lines.join(' ')
-  }, [hasPay, pay, smig, p10, p90, avg, paidJobs])
+    // lang: the sentences are rebuilt in the new language when it changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPay, pay, smig, p10, p90, avg, paidJobs, lang])
 
   const byValue = useMemo(() => benchmarks.map(mainValue).sort((a, b) => a - b), [benchmarks])
   const median = byValue[Math.floor(byValue.length / 2)]
@@ -120,25 +128,26 @@ export default function Hero({
   return (
     <header className="hero" id="top" ref={root}>
       <div className="hero-text">
-        <p className="hero-ar" lang="ar" dir="rtl">
-          كم يربح المغاربة؟
+        <p className="hero-ar" lang={h.tagline.lang} dir={h.tagline.lang === 'ar' ? 'rtl' : 'ltr'}>
+          {h.tagline.text}
         </p>
-        <h1>What Morocco’s jobs pay</h1>
+        {/* Keyed by language: the intro splits this heading into words, and a new language needs a fresh element. */}
+        <h1 key={lang}>{h.title}</h1>
         <p className="hero-lede">
-          {top && smig > 0 ? `A ${top.label.toLowerCase()} earns about ${Math.round(top.value / smig)} times the minimum wage. ` : ''}
-          Here is the ladder in between, in monthly pay before tax, and where your own salary sits on it.
+          {top && smig > 0 ? h.ledeTop(label(top), Math.round(top.value / smig)) : ''}
+          {h.lede}
         </p>
       </div>
 
       <div className="hero-grid">
         <div className="ladder-wrap">
-          <ol className="ladder" ref={ladder} aria-label="Monthly gross pay, highest first">
+          <ol className="ladder" ref={ladder} aria-label={h.ladderAria}>
             {rungs.map((r) => (
               <li
                 key={r.key}
                 className={`rung kind-${r.kind} ${hasPay ? (r.value <= pay ? 'under-you' : 'over-you') : ''}`}
               >
-                <span className="rung-label">{r.label}</span>
+                <span className="rung-label">{label(r)}</span>
                 <span className="rung-track">
                   <span className="rung-bar" style={{ width: `${at(r.value) * 100}%` }} />
                 </span>
@@ -146,29 +155,30 @@ export default function Hero({
               </li>
             ))}
             <li className="you-marker" aria-hidden style={{ opacity: 0 }}>
-              <span>You: {hasPay ? (pay > LADDER_MAX ? `${num(LADDER_MAX)}+` : num(pay)) : ''}</span>
+              <span>
+                {h.you}: {hasPay ? (pay > LADDER_MAX ? `${num(LADDER_MAX)}+` : num(pay)) : ''}
+              </span>
             </li>
           </ol>
           <p className="ladder-note">
-            Monthly gross pay in MAD. Jobs, average and the 1 in 10 lines: <SourceTag source={sources.paylab} short />.
-            Minimum wage: <SourceTag source={sources.smig} short />.
+            {h.noteJobs} <SourceTag source={sources.paylab} short />. {h.noteSmig} <SourceTag source={sources.smig} short />.
           </p>
         </div>
 
         <div className="you">
-          <label htmlFor="you-pay">Your monthly pay before tax, in MAD</label>
+          <label htmlFor="you-pay">{h.payLabel}</label>
           <input
             id="you-pay"
             type="number"
             inputMode="numeric"
             min={0}
-            placeholder="e.g. 8000"
+            placeholder={h.placeholder}
             value={input}
             onChange={(e) => setInput(e.target.value)}
           />
           <input
             type="range"
-            aria-label="Your monthly pay, slider"
+            aria-label={h.sliderAria}
             min={SLIDER.min}
             max={SLIDER.max}
             step={SLIDER.step}
@@ -176,23 +186,23 @@ export default function Hero({
             onChange={(e) => setInput(e.target.value)}
           />
           <p className="verdict" aria-live="polite">
-            {verdict ?? 'Type your pay or drag the slider to see where it sits on the ladder. Nothing you type leaves this page.'}
+            {verdict ?? h.hint}
           </p>
         </div>
       </div>
 
       <dl className="facts">
         <div>
-          <dt>Half the job figures on this page are below</dt>
-          <dd>{num(median)} MAD</dd>
+          <dt>{h.factMedian}</dt>
+          <dd>{mad(median)}</dd>
         </div>
         <div>
-          <dt>Civil servants average</dt>
-          <dd>{num(s.civil_servant_average?.value)} MAD net</dd>
+          <dt>{h.factCivil}</dt>
+          <dd>{h.factCivilValue(mad(s.civil_servant_average?.value))}</dd>
         </div>
         <div>
-          <dt>Men earn more than women by</dt>
-          <dd>{gap}% on average</dd>
+          <dt>{h.factGap}</dt>
+          <dd>{h.factGapValue(gap)}</dd>
         </div>
       </dl>
     </header>

@@ -1,3 +1,5 @@
+import { t } from './i18n'
+
 export type Reliability = 'high' | 'medium' | 'low'
 export type Basis = 'gross' | 'net' | 'expectation' | 'unspecified'
 
@@ -102,16 +104,25 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   } catch (err) {
     throw new Error(
       (err as Error).name === 'TimeoutError'
-        ? 'The server took too long to answer.'
-        : 'The server could not be reached. Check your connection.',
+        ? t().state.timeout
+        : t().state.offline,
     )
   }
 }
 
 async function get<T>(path: string): Promise<T> {
   const res = await request(path, { headers: { Accept: 'application/json' } })
-  if (!res.ok) throw new Error(`The server answered with an error (${res.status}).`)
+  if (!res.ok) throw new Error(t().state.status(res.status))
   return res.json() as Promise<T>
+}
+
+/** A refused submission, naming the first field the server refused (null for anything else). */
+export class SubmitError extends Error {
+  field: string | null
+  constructor(field: string | null) {
+    super(field ?? 'submission refused')
+    this.field = field
+  }
 }
 
 export const api = {
@@ -119,7 +130,7 @@ export const api = {
   sectors: () => get<Sector[]>('/sectors'),
   benchmarks: () => get<Benchmark[]>('/benchmarks'),
   cities: () => get<City[]>('/cities'),
-  async submit(input: SubmissionInput): Promise<{ message: string }> {
+  async submit(input: SubmissionInput): Promise<{ count: number; needed: number }> {
     const res = await request('/submissions', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -127,8 +138,8 @@ export const api = {
     })
     const body = await res.json().catch(() => ({}))
     if (!res.ok) {
-      const first = body?.errors ? Object.values(body.errors as Record<string, string[]>)[0]?.[0] : null
-      throw new Error(first || body?.message || `Submission failed (${res.status})`)
+      // The page words the error itself; it only needs to know which answer was refused.
+      throw new SubmitError(body?.errors ? Object.keys(body.errors)[0] : null)
     }
     return body
   },

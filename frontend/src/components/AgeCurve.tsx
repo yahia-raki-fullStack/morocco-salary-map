@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import type { AgeGroup, Source } from '../api'
-import { kmad, num } from '../format'
+import { kmad, mad, num } from '../format'
+import { ageLabel, useLang } from '../i18n'
 import { DUR, EASE, REVEAL, reduceMotion } from '../motion'
 import SourceTag from './SourceTag'
 
@@ -11,6 +12,8 @@ const Y_MAX = 15000
 const WIPE = 1.6
 
 export default function AgeCurve({ groups, sources }: { groups: AgeGroup[]; sources: Record<string, Source> }) {
+  const { t } = useLang()
+  const ta = t.age
   const root = useRef<HTMLElement>(null)
   const [active, setActive] = useState<number | null>(null)
 
@@ -51,15 +54,12 @@ export default function AgeCurve({ groups, sources }: { groups: AgeGroup[]; sour
   return (
     <section className="section" id="age" ref={root}>
       <div className="section-head">
-        <h2>Pay climbs until your early forties, then levels off</h2>
-        <p className="lede">
-          The median goes from {num(first?.median)} MAD for under-25s to {num(peak?.median)} MAD at {peak?.label}. The
-          gap between the lowest and best paid is widest from 35 to 54.
-        </p>
+        <h2>{ta.title}</h2>
+        <p className="lede">{ta.lede(mad(first?.median), mad(peak?.median), ageLabel(peak?.label ?? ''))}</p>
       </div>
 
       <figure className="age">
-        <svg viewBox={`0 0 ${W} ${H}`} aria-label="Monthly pay by age group" onMouseLeave={() => setActive(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} aria-label={ta.aria} onMouseLeave={() => setActive(null)}>
           <defs>
             <clipPath id="age-clip">
               <rect className="age-wipe" x={0} y={0} width={W} height={H} />
@@ -92,7 +92,7 @@ export default function AgeCurve({ groups, sources }: { groups: AgeGroup[]; sour
                 {num(g.median)}
               </text>
               <text x={x(i)} y={H - 12} className="axis" textAnchor="middle">
-                {g.label}
+                {ageLabel(g.label)}
               </text>
               <rect
                 {...strip(i)}
@@ -102,7 +102,7 @@ export default function AgeCurve({ groups, sources }: { groups: AgeGroup[]; sour
                 tabIndex={0}
                 role="button"
                 aria-pressed={active === i}
-                aria-label={`${g.label}: median ${num(g.median)} MAD, average ${num(g.average)} MAD`}
+                aria-label={ta.pointAria(ageLabel(g.label), mad(g.median), mad(g.average))}
                 onMouseEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}
                 onClick={() => setActive(i)}
@@ -113,19 +113,18 @@ export default function AgeCurve({ groups, sources }: { groups: AgeGroup[]; sour
         <p className="age-readout" aria-live="polite">
           {shown ? (
             <>
-              <strong>{shown.label}</strong>: median {num(shown.median)} MAD, average {num(shown.average)} MAD. Half of
-              workers earn {num(shown.p25)} to {num(shown.p75)}, and 80% earn {num(shown.p10)} to {num(shown.p90)}.
+              <strong>{ageLabel(shown.label)}</strong>
+              {ta.readout(mad(shown.median), mad(shown.average), mad(shown.p25), mad(shown.p75), mad(shown.p10), mad(shown.p90))}
             </>
           ) : (
-            <span className="hint">Point at an age group to see its spread.</span>
+            <span className="hint">{ta.hint}</span>
           )}
         </p>
         <figcaption className="legend-line">
-          <span className="key line-med" /> median
-          <span className="key line-avg" /> average
-          <span className="key band-inner" /> middle half of workers
-          <span className="key band-outer" /> 80% of workers.
-          Monthly gross pay in MAD. Source: <SourceTag source={sources[first?.source ?? '']} />.
+          <span className="key line-med" /> {ta.median}
+          <span className="key line-avg" /> {ta.average}
+          <span className="key band-inner" /> {ta.middleHalf}
+          <span className="key band-outer" /> {ta.eighty} {ta.tail} <SourceTag source={sources[first?.source ?? '']} />.
         </figcaption>
       </figure>
     </section>

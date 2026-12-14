@@ -1,48 +1,50 @@
 import type { Source } from '../api'
-import { basisLabel, trustLabel } from '../format'
+import { sourceText, useLang } from '../i18n'
+
+const DATE_LOCALE = { en: 'en-GB', fr: 'fr-FR', ar: 'ar-MA' }
 
 export default function Sources({ sources }: { sources: Source[] }) {
+  const { t, lang } = useLang()
   return (
     <section className="section" id="sources">
       <div className="section-head">
-        <h2>Where the numbers come from</h2>
-        <p className="lede">
-          Morocco has no official salary survey by job, and the sources below disagree. So every figure on this page
-          keeps its source, says whether it is gross pay, net pay or what candidates ask for, and says how far to trust
-          it.
-        </p>
+        <h2>{t.sources.title}</h2>
+        <p className="lede">{t.sources.lede}</p>
       </div>
       <div className="table-wrap">
         <table className="sources">
           <thead>
             <tr>
-              <th scope="col">Source</th>
-              <th scope="col">What it measures</th>
-              <th scope="col">Trust</th>
-              <th scope="col">Notes</th>
+              <th scope="col">{t.sources.colSource}</th>
+              <th scope="col">{t.sources.colMeasures}</th>
+              <th scope="col">{t.sources.colTrust}</th>
+              <th scope="col">{t.sources.colNotes}</th>
             </tr>
           </thead>
           <tbody>
-            {sources.map((s) => (
-              <tr key={s.key} className={`trust-${s.reliability}`}>
-                <th scope="row">
-                  <a href={s.url} target="_blank" rel="noreferrer">
-                    {s.name}
-                  </a>
-                  <span>
-                    {s.publisher}
-                    {s.published_on
-                      ? `, ${new Date(s.published_on).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`
-                      : ''}
-                  </span>
-                </th>
-                <td>{basisLabel[s.basis]}</td>
-                <td>
-                  <span className="trust">{trustLabel[s.reliability]}</span>
-                </td>
-                <td className="note">{s.note}</td>
-              </tr>
-            ))}
+            {sources.map((s) => {
+              const text = sourceText(s)
+              return (
+                <tr key={s.key} className={`trust-${s.reliability}`}>
+                  <th scope="row">
+                    <a href={s.url} target="_blank" rel="noreferrer">
+                      {text.name}
+                    </a>
+                    <span>
+                      {text.publisher}
+                      {s.published_on
+                        ? `${lang === 'ar' ? '، ' : ', '}${new Date(s.published_on).toLocaleDateString(DATE_LOCALE[lang], { month: 'long', year: 'numeric' })}`
+                        : ''}
+                    </span>
+                  </th>
+                  <td>{t.basis[s.basis]}</td>
+                  <td>
+                    <span className="trust">{t.trust[s.reliability]}</span>
+                  </td>
+                  <td className="note">{text.note}</td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </div>

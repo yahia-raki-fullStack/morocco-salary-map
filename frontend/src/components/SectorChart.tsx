@@ -5,6 +5,7 @@ import type { Sector, Source } from '../api'
 import { kmad, logScale, num } from '../format'
 import { DUR, EASE, REVEAL, reduceMotion } from '../motion'
 import SourceTag from './SourceTag'
+import { sectorLabel, startEdge, useLang } from '../i18n'
 
 type Mode = 'jobsquare' | 'lesafriques'
 
@@ -17,12 +18,14 @@ const SCALES: Record<Mode, { pos: (v: number) => number; ticks: number[] }> = {
   lesafriques: { pos: logScale(2000, 30000), ticks: [2000, 3000, 5000, 10000, 20000, 30000] },
 }
 
-const TABS: { mode: Mode; label: string }[] = [
-  { mode: 'jobsquare', label: 'What candidates ask for' },
-  { mode: 'lesafriques', label: 'Published sector ranges' },
+const TABS: { mode: Mode; label: 'tabAsk' | 'tabRanges' }[] = [
+  { mode: 'jobsquare', label: 'tabAsk' },
+  { mode: 'lesafriques', label: 'tabRanges' },
 ]
 
 export default function SectorChart({ sectors, sources }: { sectors: Sector[]; sources: Record<string, Source> }) {
+  const { t, lang } = useLang()
+  const ts = t.sectors
   const root = useRef<HTMLElement>(null)
   const ink = useRef<HTMLSpanElement>(null)
   const tabRefs = useRef<Record<Mode, HTMLButtonElement | null>>({ jobsquare: null, lesafriques: null })
@@ -52,7 +55,7 @@ export default function SectorChart({ sectors, sources }: { sectors: Sector[]; s
     const ro = new ResizeObserver(() => place(false))
     if (ink.current?.parentElement) ro.observe(ink.current.parentElement)
     return () => ro.disconnect()
-  }, [mode])
+  }, [mode, lang])
 
   // Bars grow from the left: when the chart first scrolls into view, then each time the source changes.
   useGSAP(
@@ -65,7 +68,7 @@ export default function SectorChart({ sectors, sources }: { sectors: Sector[]; s
           defaults: { ease: EASE.enter },
           scrollTrigger: first ? { trigger: '.sectors', ...REVEAL } : undefined,
         })
-        .from('.sectors .mark-range', { scaleX: 0, transformOrigin: 'left center', duration: DUR.slow, stagger: 0.025 })
+        .from('.sectors .mark-range', { scaleX: 0, transformOrigin: `${startEdge()} center`, duration: DUR.slow, stagger: 0.025 })
         .from('.sectors .mark-median, .sectors .mark-manager', { scale: 0, duration: 0.35, ease: EASE.pop, stagger: 0.02 }, 0.3)
         .from('.sector-figure', { opacity: 0, x: -6, duration: DUR.base, stagger: 0.02 }, 0.2)
         .from('#sectors .scale span', { opacity: 0, y: 4, duration: DUR.base, stagger: 0.04 }, 0)
@@ -86,29 +89,26 @@ export default function SectorChart({ sectors, sources }: { sectors: Sector[]; s
   return (
     <section className="section" id="sectors" ref={root}>
       <div className="section-head">
-        <h2>Job seekers in engineering ask for the most</h2>
-        <p className="lede">
-          Two sources, and they don’t measure the same thing. One is what about 7,500 job seekers said they would
-          accept. The other is a published table of sector ranges.
-        </p>
+        <h2>{ts.title}</h2>
+        <p className="lede">{ts.lede}</p>
       </div>
 
-      <div className="tabs" role="tablist" aria-label="Choose a source">
-        {TABS.map((t) => (
+      <div className="tabs" role="tablist" aria-label={ts.tabsAria}>
+        {TABS.map((tab) => (
           <button
-            key={t.mode}
+            key={tab.mode}
             ref={(el) => {
-              tabRefs.current[t.mode] = el
+              tabRefs.current[tab.mode] = el
             }}
-            id={`tab-${t.mode}`}
+            id={`tab-${tab.mode}`}
             role="tab"
-            aria-selected={mode === t.mode}
+            aria-selected={mode === tab.mode}
             aria-controls="sector-panel"
-            tabIndex={mode === t.mode ? 0 : -1}
-            onClick={() => setMode(t.mode)}
+            tabIndex={mode === tab.mode ? 0 : -1}
+            onClick={() => setMode(tab.mode)}
             onKeyDown={onTabKey}
           >
-            {t.label}
+            {ts[tab.label]}
           </button>
         ))}
         <span className="tab-ink" ref={ink} aria-hidden />
@@ -119,7 +119,7 @@ export default function SectorChart({ sectors, sources }: { sectors: Sector[]; s
           <span />
           <div className="scale">
             {ticks.map((t) => (
-              <span key={`${mode}-${t}`} style={{ left: `${pos(t)}%` }}>
+              <span key={`${mode}-${t}`} style={{ insetInlineStart: `${pos(t)}%` }}>
                 {kmad(t)}
               </span>
             ))}
@@ -134,21 +134,21 @@ export default function SectorChart({ sectors, sources }: { sectors: Sector[]; s
             return (
               <li key={r.label}>
                 <span className="sector-name">
-                  {r.label}
-                  {r.sample ? <small>{num(r.sample)} CVs</small> : null}
+                  {sectorLabel(r.label)}
+                  {r.sample ? <small>{ts.cvs(num(r.sample))}</small> : null}
                 </span>
                 <div className="track">
                   {ticks.map((t) => (
-                    <i key={t} style={{ left: `${pos(t)}%` }} />
+                    <i key={t} style={{ insetInlineStart: `${pos(t)}%` }} />
                   ))}
-                  <span className="mark-range" style={{ left: `${pos(lo)}%`, width: `${pos(hi) - pos(lo)}%` }} />
-                  {r.median != null && <span className="mark-median" style={{ left: `${pos(r.median)}%` }} />}
+                  <span className="mark-range" style={{ insetInlineStart: `${pos(lo)}%`, width: `${pos(hi) - pos(lo)}%` }} />
+                  {r.median != null && <span className="mark-median" style={{ insetInlineStart: `${pos(r.median)}%` }} />}
                   {r.managers_median != null && (
-                    <span className="mark-manager" style={{ left: `${pos(r.managers_median)}%` }} />
+                    <span className="mark-manager" style={{ insetInlineStart: `${pos(r.managers_median)}%` }} />
                   )}
                 </div>
                 <span className="sector-figure">
-                  {r.median != null ? num(r.median) : `${kmad(r.min ?? 0)} to ${kmad(r.max ?? 0)}`}
+                  {r.median != null ? num(r.median) : t.range(kmad(r.min ?? 0), kmad(r.max ?? 0))}
                 </span>
               </li>
             )
@@ -156,15 +156,8 @@ export default function SectorChart({ sectors, sources }: { sectors: Sector[]; s
         </ul>
 
         <p className="fineprint">
-          {mode === 'jobsquare' ? (
-            <>
-              Bars show the middle half of candidates, the line is the median, and the open square is the median for
-              managers.{' '}
-            </>
-          ) : (
-            <>Bars show the published low and high. </>
-          )}
-          Each tab has its own scale. Source: <SourceTag source={src} />.
+          {mode === 'jobsquare' ? ts.noteAsk : ts.noteRanges}
+          {ts.noteTail} <SourceTag source={src} />.
         </p>
       </div>
     </section>

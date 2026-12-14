@@ -4,7 +4,8 @@ import { useGSAP } from '@gsap/react'
 import { geoMercator, geoPath } from 'd3-geo'
 import type { Feature, FeatureCollection } from 'geojson'
 import type { City, Source } from '../api'
-import { mad, signedPct } from '../format'
+import { mad, madRange, signedPct } from '../format'
+import { cityName, t, useLang } from '../i18n'
 import { DUR, EASE, REVEAL, reduceMotion } from '../motion'
 import SourceTag from './SourceTag'
 import shapes from '../data/morocco-map.json'
@@ -62,27 +63,23 @@ const fromVisitors = (c: City) => !hasData(c) && c.submissions.median != null
 const tone = (c: City) =>
   fromVisitors(c) ? 'visitors' : !hasData(c) ? 'none' : mid(c) > 0 ? 'above' : mid(c) < 0 ? 'below' : 'level'
 const radius = (c: City) => (hasData(c) ? 6 + Math.max(0, mid(c)) / 4 : fromVisitors(c) ? 5 : 3.5)
-const answers = (n: number) => `${n} ${n === 1 ? 'answer' : 'answers'}`
 
 /** What one city's figure is, in a sentence, for the map caption and screen readers. */
 function summary(c: City) {
-  if (hasData(c)) return `${difference(c)} compared with the national average`
-  if (fromVisitors(c)) return `median of ${mad(c.submissions.median)} gross a month, from ${answers(c.submissions.count)} by visitors`
-  return 'no figure yet'
+  const tc = t().cities
+  if (hasData(c)) return tc.compared(difference(c))
+  if (fromVisitors(c)) return tc.visitorsSummary(mad(c.submissions.median), c.submissions.count)
+  return tc.noFigure
 }
 
 function difference(c: City) {
   if (c.index_min == null || c.index_max == null) return ''
-  if (c.index_min === 0 && c.index_max === 0) return 'about average'
+  if (c.index_min === 0 && c.index_max === 0) return t().cities.aboutAverage
   if (c.index_min === c.index_max) return signedPct(c.index_min)
-  return `${signedPct(c.index_min)} to ${signedPct(c.index_max)}`
+  return t().range(signedPct(c.index_min), signedPct(c.index_max))
 }
 
-function estimate(c: City) {
-  return c.estimate_min === c.estimate_max
-    ? mad(c.estimate_min)
-    : `${(c.estimate_min ?? 0).toLocaleString('en-US')} to ${mad(c.estimate_max)}`
-}
+const estimate = (c: City) => madRange(c.estimate_min, c.estimate_max)
 
 export default function CityMap({
   cities,
@@ -93,6 +90,9 @@ export default function CityMap({
   sources: Record<string, Source>
   nationalAverage: number
 }) {
+  const { t: d, lang } = useLang()
+  const tc = d.cities
+  const name = (c: City) => cityName(c.slug, c.name)
   const root = useRef<HTMLElement>(null)
   const ring = useRef<SVGCircleElement>(null)
   const [selected, setSelected] = useState('casablanca')
@@ -147,17 +147,13 @@ export default function CityMap({
   return (
     <section className="section" id="cities" ref={root}>
       <div className="section-head">
-        <h2>Casablanca pays a quarter to a third more than average</h2>
-        <p className="lede">
-          Rabat and Tanger also sit above the national average. Fès, Meknès and Oujda sit 10 to 20% below it. No public
-          source gives city salaries in dirhams, so the amounts here are our estimate: the national average moved by
-          each city’s published difference.
-        </p>
+        <h2>{tc.title}</h2>
+        <p className="lede">{tc.lede}</p>
       </div>
 
       <div className="cities">
         <figure className="map-wrap">
-          <svg className="map" viewBox={`-90 -16 ${W + 170} ${H + 34}`} aria-label="Map of Moroccan cities by pay level">
+          <svg className="map" viewBox={`-90 -16 ${W + 170} ${H + 34}`} aria-label={tc.mapAria}>
             <rect x={-90} y={-16} width={W + 170} height={H + 34} className="map-sea" />
             {neighbourPaths.map((d, i) => (
               <path key={i} d={d} className="map-neighbour" />
@@ -176,14 +172,14 @@ export default function CityMap({
                   tabIndex={0}
                   role="button"
                   aria-pressed={on}
-                  aria-label={`${c.name}: ${summary(c)}`}
+                  aria-label={`${name(c)}: ${summary(c)}`}
                   onClick={() => setSelected(c.slug)}
                   onKeyDown={(e) => onCityKey(e, c.slug)}
                 >
                   <circle r={r + 9} className="hit" />
                   <circle r={r + 4} className="focus" />
                   <circle r={r} className="dot" />
-                  <text {...labelProps(c.slug, r)}>{c.name}</text>
+                  <text {...labelProps(c.slug, r)}>{name(c)}</text>
                 </g>
               )
             })}
@@ -191,22 +187,18 @@ export default function CityMap({
           <figcaption className="city-detail" aria-live="polite">
             {current && hasData(current) ? (
               <>
-                <strong>{current.name}</strong>: {difference(current)} compared with the national average, so about{' '}
-                {estimate(current)} a month.
+                <strong>{name(current)}</strong>: {tc.captionData(difference(current), estimate(current))}
               </>
             ) : current && fromVisitors(current) ? (
               <>
-                <strong>{current.name}</strong>: no published figure, but {answers(current.submissions.count)} from
-                visitors give a median of {mad(current.submissions.median)} gross a month. Too few to be sure of, and not
-                checked.
+                <strong>{name(current)}</strong>: {tc.captionVisitors(current.submissions.count, mad(current.submissions.median))}
               </>
             ) : current ? (
               <>
-                <strong>{current.name}</strong>: no published figure yet
-                {current.submissions.count > 0
-                  ? `, and ${answers(current.submissions.count)} from visitors so far (a median shows at 3)`
-                  : ''}
-                . <a href="#share">Add your salary</a> to help fill it in.
+                <strong>{name(current)}</strong>: {tc.captionNone}
+                {current.submissions.count > 0 ? tc.captionSoFar(current.submissions.count) : ''}.{' '}
+                <a href="#share">{tc.addLink}</a>
+                {tc.captionAddTail}
               </>
             ) : null}
           </figcaption>
@@ -216,9 +208,9 @@ export default function CityMap({
           <table>
             <thead>
               <tr>
-                <th scope="col">City</th>
-                <th scope="col" className="num">Compared with average</th>
-                <th scope="col" className="num">Estimated typical pay</th>
+                <th scope="col">{tc.colCity}</th>
+                <th scope="col" className="num">{tc.colDiff}</th>
+                <th scope="col" className="num">{tc.colPay}</th>
               </tr>
             </thead>
             <tbody>
@@ -230,13 +222,13 @@ export default function CityMap({
                 >
                   <th scope="row">
                     <button type="button" onClick={() => setSelected(c.slug)} aria-pressed={c.slug === selected}>
-                      {c.name}
+                      {name(c)}
                     </button>
                     {c.submissions.count > 0 && (
                       <span className="sub-note">
                         {c.submissions.median != null
-                          ? `${c.submissions.count} visitors, median ${mad(c.submissions.median)}`
-                          : `${c.submissions.count} visitor ${c.submissions.count === 1 ? 'answer' : 'answers'} so far`}
+                          ? tc.rowVisitors(c.submissions.count, mad(c.submissions.median))
+                          : tc.rowSoFar(c.submissions.count)}
                       </span>
                     )}
                   </th>
@@ -252,19 +244,19 @@ export default function CityMap({
                 >
                   <th scope="row">
                     <button type="button" onClick={() => setSelected(c.slug)} aria-pressed={c.slug === selected}>
-                      {c.name}
+                      {name(c)}
                     </button>
-                    <span className="sub-note">{answers(c.submissions.count)} from visitors, not checked</span>
+                    <span className="sub-note">{tc.rowVisitorOnly(c.submissions.count)}</span>
                   </th>
-                  <td className="num diff">from visitors</td>
-                  <td className="num">{mad(c.submissions.median)} median</td>
+                  <td className="num diff">{tc.fromVisitors}</td>
+                  <td className="num">{tc.medianSuffix(mad(c.submissions.median))}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p className="fineprint">
-            Differences from <SourceTag source={src} />. Estimates use the national average of {mad(nationalAverage)}{' '}
-            from Paylab. Map outline from{' '}
+            {tc.diffsFrom} <SourceTag source={src} />
+            {tc.estimatesUse(mad(nationalAverage))}
             <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">
               Natural Earth
             </a>
@@ -272,8 +264,9 @@ export default function CityMap({
           </p>
           {noData.length > 0 && (
             <p className="fineprint">
-              No figure yet for {noData.map((c) => c.name).join(', ')}. <a href="#share">Add your salary</a> to fill
-              them in: a city shows a median once 3 people have answered.
+              {tc.noFigureFor(noData.map(name).join(lang === 'ar' ? '، ' : ', '))}
+              <a href="#share">{tc.addLink}</a>
+              {tc.fillTail}
             </p>
           )}
         </div>

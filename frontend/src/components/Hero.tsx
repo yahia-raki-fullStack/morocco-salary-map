@@ -1,103 +1,180 @@
-import { useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
-import type { Overview, Source } from '../api'
-import { num } from '../format'
+import type { Benchmark, Overview, Source } from '../api'
+import { describe, kindOf, kmad, logPos, mainValue, num, SCALE_TICKS, type Kind } from '../format'
 import SourceTag from './SourceTag'
-import { reduceMotion } from '../motion'
 
-export default function Hero({ overview, sources }: { overview: Overview; sources: Record<string, Source> }) {
+type Dot = { b: Benchmark; v: number; kind: Kind; x: number; y: number }
+
+/** Lays dots along the x axis and stacks them up and down so none overlap (a beeswarm). */
+function swarm(items: Omit<Dot, 'y'>[], r: number) {
+  const placed: Dot[] = []
+  const gap = r * 2 + 1.5
+  for (const it of [...items].sort((a, b) => a.x - b.x)) {
+    const near = placed.filter((p) => Math.abs(p.x - it.x) < gap)
+    let y = 0
+    for (let step = 0; step < 80; step++) {
+      y = step === 0 ? 0 : Math.ceil(step / 2) * (step % 2 ? -1 : 1) * (gap * 0.5)
+      if (near.every((p) => Math.hypot(p.x - it.x, p.y - y) >= gap)) break
+    }
+    placed.push({ ...it, y })
+  }
+  return placed
+}
+
+export default function Hero({
+  overview,
+  benchmarks,
+  sources,
+}: {
+  overview: Overview
+  benchmarks: Benchmark[]
+  sources: Record<string, Source>
+}) {
   const root = useRef<HTMLElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(1100)
+  const [active, setActive] = useState<Dot | null>(null)
   const s = overview.stats
 
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const r = width < 640 ? 4 : 6
+  const pad = 8
+
+  const dots = useMemo(() => {
+    const x = (v: number) => pad + (logPos(v) / 100) * (width - pad * 2)
+    return swarm(
+      benchmarks.map((b) => {
+        const v = mainValue(b)
+        return { b, v, kind: kindOf(sources[b.source]), x: x(v) }
+      }),
+      r,
+    )
+  }, [benchmarks, sources, width, r])
+
+  const x = (v: number) => pad + (logPos(v) / 100) * (width - pad * 2)
+  const spread = Math.max(40, ...dots.map((d) => Math.abs(d.y))) + r + 4
+  const H = spread * 2 + 70
+  const mid = spread + 36
+
+  // The one orchestrated moment on the page: every job drops into its place on the scale.
   useGSAP(
     () => {
-      const tl = gsap.timeline({ defaults: { ease: 'power4.out' } })
-      tl.from('.hero-word', { yPercent: 110, duration: 1.1, stagger: 0.08 })
-        .from('.hero-sub', { opacity: 0, y: 20, duration: 0.8 }, '-=0.6')
-        .from('.hero-card', { opacity: 0, y: 40, duration: 0.8, stagger: 0.1 }, '-=0.5')
-
-      gsap.utils.toArray<HTMLElement>('[data-count]').forEach((el) => {
-        const target = Number(el.dataset.count)
-        const obj = { v: 0 }
-        tl.to(obj, { v: target, duration: 1.8, ease: 'power2.out', onUpdate: () => (el.textContent = num(obj.v)) }, 0.4)
+      gsap.from('.swarm-dot', {
+        y: -60,
+        opacity: 0,
+        duration: 0.8,
+        ease: 'power3.out',
+        stagger: { each: 0.014, from: 'start' },
+        delay: 0.2,
       })
-
-      gsap.to('.hero-band-fill', { scaleX: 1, duration: 1.6, ease: 'expo.out', delay: 0.9 })
-      if (!reduceMotion) gsap.to('.orb', { y: -30, x: 20, duration: 6, yoyo: true, repeat: -1, ease: 'sine.inOut', stagger: 1.5 })
+      gsap.from('.ref-line', { opacity: 0, duration: 0.6, delay: 1.4, stagger: 0.15 })
     },
-    { scope: root },
+    { scope: root, dependencies: [benchmarks.length] },
   )
 
-  const p10 = s.p10?.value ?? 0
-  const p90 = s.p90?.value ?? 0
+  const smig = s.smig_monthly?.value ?? 0
+  const avg = s.national_average?.value ?? 0
+  const gap = Math.round(((s.men_average?.value ?? 0) / (s.women_average?.value || 1) - 1) * 100)
+  const byValue = [...dots].sort((a, b) => a.v - b.v)
+  const median = byValue[Math.floor(byValue.length / 2)]?.v
 
   return (
     <header className="hero" id="top" ref={root}>
-      <div className="orb orb-a" />
-      <div className="orb orb-b" />
-      <p className="kicker">Salaries in Morocco · 2026</p>
-      <h1 className="hero-title">
-        {['What', 'Morocco'].map((w) => (
-          <span className="mask" key={w}>
-            <span className="hero-word">{w}</span>
-          </span>
-        ))}
-        <span className="mask">
-          <span className="hero-word accent">earns.</span>
-        </span>
-      </h1>
-      <p className="hero-sub">
-        {overview.counts.benchmarks} salary figures for {overview.counts.roles} roles across {overview.counts.sectors}{' '}
-        sectors and {overview.counts.cities} cities, from {overview.sources.length} public sources. Every number shows
-        where it came from.
-      </p>
-
-      <div className="hero-grid">
-        <div className="hero-card big">
-          <span className="card-label">Average monthly pay</span>
-          <span className="card-value">
-            <span data-count={s.national_average?.value}>0</span> <small>MAD</small>
-          </span>
-          <div className="hero-band" aria-hidden>
-            <div className="hero-band-fill" />
-          </div>
-          <span className="card-note">
-            80% of workers earn between <b>{num(p10)}</b> and <b>{num(p90)}</b> MAD
-          </span>
-          <SourceTag source={sources[s.national_average?.source]} />
-        </div>
-        <div className="hero-card">
-          <span className="card-label">Minimum wage (SMIG)</span>
-          <span className="card-value">
-            <span data-count={s.smig_monthly?.value}>0</span> <small>MAD</small>
-          </span>
-          <span className="card-note">{s.smig_hourly?.value} MAD per hour since January 2026</span>
-          <SourceTag source={sources[s.smig_monthly?.source]} />
-        </div>
-        <div className="hero-card">
-          <span className="card-label">Average civil servant</span>
-          <span className="card-value">
-            <span data-count={s.civil_servant_average?.value}>0</span> <small>MAD net</small>
-          </span>
-          <span className="card-note">Public sector, 2025</span>
-          <SourceTag source={sources[s.civil_servant_average?.source]} />
-        </div>
-        <div className="hero-card">
-          <span className="card-label">Gender gap</span>
-          <span className="card-value">
-            <span data-count={Math.round(((s.men_average?.value ?? 0) / (s.women_average?.value || 1) - 1) * 100)}>0</span>
-            <small>%</small>
-          </span>
-          <span className="card-note">
-            Men {num(s.men_average?.value)} vs women {num(s.women_average?.value)} MAD on average
-          </span>
-          <SourceTag source={sources[s.men_average?.source]} />
-        </div>
+      <div className="hero-text">
+        <p className="hero-ar" lang="ar" dir="rtl">
+          كم يربح المغاربة؟
+        </p>
+        <h1>What Morocco’s jobs pay</h1>
+        <p className="hero-lede">
+          {overview.counts.benchmarks} monthly salary figures for {overview.counts.roles} jobs, from nursery
+          school assistants and tailors to senior bankers and specialist doctors. Each dot is one figure. Point at one to see the job.
+        </p>
       </div>
-      <a className="scroll-hint" href="#map">
-        Explore the map ↓
-      </a>
+
+      <div className="swarm" ref={box}>
+        <svg width={width} height={H} role="img" aria-label="Every salary figure on one scale, from 2,000 to 65,000 MAD a month">
+          {SCALE_TICKS.map((t) => (
+            <g key={t} transform={`translate(${x(t)} 0)`}>
+              <line y1={30} y2={H - 26} className="tick" />
+              <text y={H - 6} textAnchor="middle" className="tick-label">
+                {kmad(t)}
+              </text>
+            </g>
+          ))}
+          {width >= 640 && (
+            <text x={width - pad} y={H - 6} textAnchor="end" className="tick-label unit">
+              MAD a month
+            </text>
+          )}
+          {[
+            { v: smig, label: `Minimum wage ${num(smig)}`, y: 26 },
+            { v: avg, label: `Average ${num(avg)}`, y: 10 },
+          ].map((ref) => (
+            <g key={ref.label} className="ref-line" transform={`translate(${x(ref.v)} 0)`}>
+              <line y1={ref.y - 10} y2={H - 26} />
+              <text y={ref.y} x={6} className="ref-label">
+                {ref.label}
+              </text>
+            </g>
+          ))}
+          {dots.map((d) => (
+            <circle
+              key={d.b.id}
+              className={`swarm-dot kind-${d.kind} ${active?.b.id === d.b.id ? 'on' : ''}`}
+              cx={d.x}
+              cy={mid + d.y}
+              r={active?.b.id === d.b.id ? r + 2.5 : r}
+              onMouseEnter={() => setActive(d)}
+              onClick={() => setActive(d)}
+            />
+          ))}
+        </svg>
+      </div>
+
+      <div className="readout" aria-live="polite">
+        {active ? (
+          <p>
+            <strong>{active.b.role}</strong>, {active.b.sector.name}: {describe(active.b)}{active.b.experience ? `, ${active.b.experience}` : ''}.{' '}
+            <SourceTag source={sources[active.b.source]} />
+          </p>
+        ) : (
+          <p className="legend-line">
+            <span className="key kind-paid" /> salaries people are paid
+            <span className="key kind-ask" /> what job seekers ask for
+            <span className="key kind-rough" /> unverified ranges, at their midpoint. Monthly pay in MAD.
+          </p>
+        )}
+      </div>
+
+      <dl className="facts">
+        <div>
+          <dt>Half the figures are below</dt>
+          <dd>{num(median)} MAD</dd>
+        </div>
+        <div>
+          <dt>80% of workers earn between</dt>
+          <dd>
+            {num(s.p10?.value)} and {num(s.p90?.value)} MAD
+          </dd>
+        </div>
+        <div>
+          <dt>Civil servants average</dt>
+          <dd>{num(s.civil_servant_average?.value)} MAD net</dd>
+        </div>
+        <div>
+          <dt>Men earn more than women by</dt>
+          <dd>{gap}% on average</dd>
+        </div>
+      </dl>
     </header>
   )
 }

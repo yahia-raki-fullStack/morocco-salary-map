@@ -9,6 +9,10 @@ import { reduceMotion } from './motion'
 
 gsap.registerPlugin(ScrollTrigger, useGSAP)
 
+// Keep animations on real time: when frames are slow (a background tab, a busy phone),
+// lag smoothing would stretch the 2-second intro into minutes and leave the dots hidden.
+gsap.ticker.lagSmoothing(0)
+
 // Visitors who ask for less motion get every one-off animation finished instantly; looping ones are skipped.
 if (reduceMotion) gsap.globalTimeline.timeScale(1000)
 

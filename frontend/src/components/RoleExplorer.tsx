@@ -1,22 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
-import gsap from 'gsap'
-import { useGSAP } from '@gsap/react'
+import { useMemo, useState } from 'react'
 import type { Benchmark, Sector, Source } from '../api'
-import { kmad, logPos, mad, num, SCALE_TICKS } from '../format'
+import { describe, kindOf, kmad, logPos, mainValue, SCALE_TICKS } from '../format'
 import SourceTag from './SourceTag'
 
 type Sort = 'high' | 'low' | 'az'
-
-function mainValue(b: Benchmark) {
-  return b.average ?? b.median ?? (b.min != null && b.max != null ? (b.min + b.max) / 2 : 0)
-}
-
-function describe(b: Benchmark) {
-  if (b.average != null) return `avg ${mad(b.average)}`
-  if (b.median != null && b.q1 != null && b.q3 != null) return `median ${mad(b.median)} · middle half ${num(b.q1)}–${num(b.q3)}`
-  if (b.median != null) return `median ${mad(b.median)}`
-  return `${num(b.min)} – ${mad(b.max)}`
-}
+const PAGE = 20
 
 export default function RoleExplorer({
   benchmarks,
@@ -27,9 +15,8 @@ export default function RoleExplorer({
   sectors: Sector[]
   sources: Record<string, Source>
 }) {
-  const root = useRef<HTMLElement>(null)
   const [query, setQuery] = useState('')
-  const [sector, setSector] = useState<string>('all')
+  const [sector, setSector] = useState('all')
   const [sort, setSort] = useState<Sort>('high')
   const [showAll, setShowAll] = useState(false)
 
@@ -44,121 +31,113 @@ export default function RoleExplorer({
     return list
   }, [benchmarks, query, sector, sort])
 
-  const visible = showAll ? filtered : filtered.slice(0, 18)
-
-  useGSAP(
-    () => {
-      gsap.fromTo(
-        '.role-row',
-        { opacity: 0, x: -16 },
-        { opacity: 1, x: 0, duration: 0.45, stagger: 0.025, ease: 'power3.out' },
-      )
-      gsap.fromTo(
-        '.bar-shape',
-        { scaleX: 0 },
-        { scaleX: 1, duration: 0.9, stagger: 0.025, ease: 'expo.out', transformOrigin: 'left center' },
-      )
-    },
-    { scope: root, dependencies: [query, sector, sort, showAll] },
-  )
-
-  const sectorsWithData = sectors.filter((s) => s.benchmark_count > 0)
+  const visible = showAll ? filtered : filtered.slice(0, PAGE)
 
   return (
-    <section className="section" id="roles" ref={root}>
+    <section className="section" id="jobs">
       <div className="section-head">
-        <p className="kicker">02 · Roles</p>
-        <h2>
-          Find <em>your</em> job.
-        </h2>
+        <h2>Look up a job</h2>
         <p className="lede">
-          {benchmarks.length} figures from four sources. Bars show a range or the middle half of answers, dots show an
-          average, and the colour of the tag shows how much to trust the source.
+          A solid dot is an average salary. A bar is a range: the middle half of answers, or a published low and high.
+          Faded, striped bars come from pages that cite no survey, so treat them as rough.
         </p>
       </div>
 
       <div className="controls">
-        <input
-          className="search"
-          type="search"
-          placeholder="Search a role: developer, nurse, accountant…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search roles"
-        />
-        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">
-          <option value="high">Highest paid first</option>
-          <option value="low">Lowest paid first</option>
-          <option value="az">A to Z</option>
-        </select>
-      </div>
-      <div className="chips">
-        <button className={sector === 'all' ? 'chip on' : 'chip'} onClick={() => setSector('all')}>
-          All sectors
-        </button>
-        {sectorsWithData.map((s) => (
-          <button key={s.key} className={sector === s.key ? 'chip on' : 'chip'} onClick={() => setSector(s.key)}>
-            {s.name} <span>{s.benchmark_count}</span>
-          </button>
-        ))}
+        <label className="field grow">
+          <span>Job</span>
+          <input
+            type="search"
+            placeholder="Nurse, developer, accountant"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>Sector</span>
+          <select value={sector} onChange={(e) => setSector(e.target.value)}>
+            <option value="all">All sectors</option>
+            {sectors
+              .filter((s) => s.benchmark_count > 0)
+              .map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.name} ({s.benchmark_count})
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Order</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            <option value="high">Highest paid first</option>
+            <option value="low">Lowest paid first</option>
+            <option value="az">A to Z</option>
+          </select>
+        </label>
       </div>
 
-      <div className="scale" aria-hidden>
-        {SCALE_TICKS.map((t) => (
-          <span key={t} style={{ left: `${logPos(t)}%` }}>
-            {kmad(t)}
-          </span>
-        ))}
+      <div className="scale-row" aria-hidden>
+        <span />
+        <div className="scale">
+          {SCALE_TICKS.map((t) => (
+            <span key={t} style={{ left: `${logPos(t)}%` }}>
+              {kmad(t)}
+            </span>
+          ))}
+        </div>
       </div>
 
-      <ul className="roles">
+      <ul className="jobs">
         {visible.map((b) => {
           const src = sources[b.source]
-          let bar: React.ReactNode
-          if (b.average != null) {
-            bar = <span className="bar-shape bar-dot" style={{ left: `calc(${logPos(b.average)}% - 7px)` }} />
-          } else {
-            const lo = b.q1 ?? b.min ?? b.median ?? 0
-            const hi = b.q3 ?? b.max ?? b.median ?? 0
-            bar = (
-              <>
-                <span
-                  className={`bar-shape bar-range rel-${src?.reliability ?? 'low'}`}
-                  style={{ left: `${logPos(lo)}%`, width: `max(6px, ${logPos(hi) - logPos(lo)}%)` }}
-                />
-                {b.median != null && <span className="bar-median" style={{ left: `${logPos(b.median)}%` }} />}
-              </>
-            )
-          }
+          const kind = kindOf(src)
+          const lo = b.q1 ?? b.min
+          const hi = b.q3 ?? b.max
           return (
-            <li className="role-row" key={b.id}>
-              <div className="role-meta">
-                <span className="role-name">{b.role}</span>
-                <span className="role-sub">
+            <li key={b.id} className={`job kind-${kind}`}>
+              <div className="job-name">
+                <strong>{b.role}</strong>
+                <span>
                   {b.sector.name}
-                  {b.experience ? ` · ${b.experience}` : ''}
+                  {b.experience ? `, ${b.experience}` : ''}
                 </span>
               </div>
-              <div className="role-bar">
+              <div className="job-chart">
                 <div className="track">
                   {SCALE_TICKS.map((t) => (
                     <i key={t} style={{ left: `${logPos(t)}%` }} />
                   ))}
-                  {bar}
+                  {b.average != null ? (
+                    <span className="mark-dot" style={{ left: `${logPos(b.average)}%` }} />
+                  ) : (
+                    <>
+                      {lo != null && hi != null && (
+                        <span
+                          className="mark-range"
+                          style={{ left: `${logPos(lo)}%`, width: `max(4px, ${logPos(hi) - logPos(lo)}%)` }}
+                        />
+                      )}
+                      {b.median != null && <span className="mark-median" style={{ left: `${logPos(b.median)}%` }} />}
+                    </>
+                  )}
                 </div>
-                <div className="role-figure">
-                  <span>{describe(b)}</span>
-                  <SourceTag source={src} compact />
-                </div>
+                <p className="job-figure">
+                  {describe(b)}. <SourceTag source={src} />
+                </p>
               </div>
             </li>
           )
         })}
       </ul>
-      {filtered.length === 0 && <p className="muted center">No role matches “{query}”. Add yours below.</p>}
-      {filtered.length > 18 && (
-        <button className="btn ghost center-btn" onClick={() => setShowAll((v) => !v)}>
-          {showAll ? 'Show fewer' : `Show all ${filtered.length} figures`}
+
+      {filtered.length === 0 && (
+        <p className="empty">
+          No figure for “{query}” yet. <a href="#share">Add your salary</a> and it will count towards your city.
+        </p>
+      )}
+      {filtered.length > PAGE && (
+        <button type="button" className="btn quiet" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? `Show the first ${PAGE}` : `Show all ${filtered.length} figures`}
         </button>
       )}
     </section>

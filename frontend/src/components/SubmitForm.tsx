@@ -1,6 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react'
-import gsap from 'gsap'
-import { useGSAP } from '@gsap/react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { api, type Benchmark, type City, type Sector } from '../api'
 
 export default function SubmitForm({
@@ -14,31 +12,9 @@ export default function SubmitForm({
   benchmarks: Benchmark[]
   onSubmitted: () => void
 }) {
-  const root = useRef<HTMLElement>(null)
   const [status, setStatus] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
   const [message, setMessage] = useState('')
   const roles = useMemo(() => [...new Set(benchmarks.map((b) => b.role))].sort(), [benchmarks])
-
-  useGSAP(
-    () => {
-      gsap.from('.form-field', {
-        opacity: 0,
-        y: 24,
-        stagger: 0.06,
-        duration: 0.6,
-        ease: 'power3.out',
-        scrollTrigger: { trigger: '.share-form', start: 'top 80%' },
-      })
-    },
-    { scope: root },
-  )
-
-  useGSAP(
-    () => {
-      if (status === 'done') gsap.from('.thanks', { scale: 0.9, opacity: 0, duration: 0.6, ease: 'back.out(2)' })
-    },
-    { scope: root, dependencies: [status] },
-  )
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -63,38 +39,35 @@ export default function SubmitForm({
   }
 
   return (
-    <section className="section share" id="share" ref={root}>
+    <section className="section share" id="share">
       <div className="section-head">
-        <p className="kicker">05 · Your turn</p>
-        <h2>
-          Add your salary, <em>anonymously</em>.
-        </h2>
+        <h2>Add your salary</h2>
         <p className="lede">
-          No name, no email, no account. We store only what's in this form, and cities show a median only once there
-          are enough answers.
+          No name, no email, no account. We keep only the five answers below, and a city shows a median only once 3
+          people have answered, so no one’s pay can be picked out.
         </p>
       </div>
 
       {status === 'done' ? (
-        <div className="thanks">
-          <p className="big-number">Thank you.</p>
+        <div className="thanks" role="status">
+          <p className="thanks-title">Salary added.</p>
           <p>{message}</p>
-          <button className="btn ghost" onClick={() => setStatus('idle')}>
-            Add another
+          <button type="button" className="btn quiet" onClick={() => setStatus('idle')}>
+            Add another salary
           </button>
         </div>
       ) : (
         <form className="share-form" onSubmit={onSubmit}>
-          <label className="form-field">
+          <label className="field wide">
             <span>Job title</span>
-            <input name="role" list="role-list" required minLength={2} maxLength={80} placeholder="e.g. Full-stack developer" />
+            <input name="role" list="role-list" required minLength={2} maxLength={80} placeholder="Full-stack developer" />
             <datalist id="role-list">
               {roles.map((r) => (
                 <option key={r} value={r} />
               ))}
             </datalist>
           </label>
-          <label className="form-field">
+          <label className="field">
             <span>Sector</span>
             <select name="sector" required defaultValue="">
               <option value="" disabled>
@@ -107,7 +80,7 @@ export default function SubmitForm({
               ))}
             </select>
           </label>
-          <label className="form-field">
+          <label className="field">
             <span>City</span>
             <select name="city" required defaultValue="">
               <option value="" disabled>
@@ -120,21 +93,25 @@ export default function SubmitForm({
               ))}
             </select>
           </label>
-          <label className="form-field">
+          <label className="field">
             <span>Years of experience</span>
-            <input name="experience_years" type="number" min={0} max={50} required placeholder="3" />
+            <input name="experience_years" type="number" inputMode="numeric" min={0} max={50} required placeholder="3" />
           </label>
-          <label className="form-field">
-            <span>Gross monthly salary (MAD)</span>
-            <input name="monthly_gross" type="number" min={1000} max={500000} required placeholder="12000" />
+          <label className="field">
+            <span>Gross pay a month, in MAD</span>
+            <input name="monthly_gross" type="number" inputMode="numeric" min={1000} max={500000} required placeholder="12000" />
           </label>
           {/* Honeypot: people never see this field, bots fill it in. */}
           <input name="website" className="hp" tabIndex={-1} autoComplete="off" aria-hidden />
-          <div className="form-field form-actions">
+          <div className="form-end">
             <button className="btn" disabled={status === 'sending'}>
-              {status === 'sending' ? 'Sending…' : 'Add my salary'}
+              {status === 'sending' ? 'Adding your salary…' : 'Add my salary'}
             </button>
-            {status === 'error' && <p className="error">{message}</p>}
+            {status === 'error' && (
+              <p className="error" role="alert">
+                {message}
+              </p>
+            )}
           </div>
         </form>
       )}

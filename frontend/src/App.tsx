@@ -40,9 +40,11 @@ export default function App() {
   if (error) {
     return (
       <main className="state">
-        <p className="kicker">Couldn't reach the API</p>
+        <h1>The salary data didn’t load</h1>
         <p>{error}</p>
-        <p className="muted">Is the Docker stack running? Try <code>docker compose up -d</code>.</p>
+        <p>
+          Start the app with <code>docker compose up -d</code>, then reload this page.
+        </p>
       </main>
     )
   }
@@ -50,7 +52,7 @@ export default function App() {
   if (!overview) {
     return (
       <main className="state">
-        <div className="loader" aria-label="Loading" />
+        <p>Loading salaries…</p>
       </main>
     )
   }
@@ -59,33 +61,34 @@ export default function App() {
     <>
       <nav className="nav">
         <a href="#top" className="brand">
-          <span className="brand-dot" /> Morocco Salary Map
+          Morocco Salary Map
         </a>
         <div className="nav-links">
-          <a href="#map">Cities</a>
-          <a href="#roles">Roles</a>
+          <a href="#cities">Cities</a>
+          <a href="#jobs">Jobs</a>
           <a href="#sectors">Sectors</a>
           <a href="#age">Age</a>
           <a href="#sources">Sources</a>
-          <a href="#share" className="nav-cta">Add your salary</a>
+          <a href="#share" className="nav-cta">
+            Add your salary
+          </a>
         </div>
       </nav>
 
-      <Hero overview={overview} sources={sources} />
-      <CityMap cities={cities} sources={sources} nationalAverage={overview.stats.national_average?.value ?? 0} />
-      <RoleExplorer benchmarks={benchmarks} sectors={sectors} sources={sources} />
-      <SectorChart sectors={sectors} sources={sources} />
-      <AgeCurve groups={overview.age_groups} sources={sources} />
-      <SubmitForm sectors={sectors} cities={cities} benchmarks={benchmarks} onSubmitted={refreshCities} />
-      <Sources sources={overview.sources} />
+      <Hero overview={overview} benchmarks={benchmarks} sources={sources} />
+      <main>
+        <CityMap cities={cities} sources={sources} nationalAverage={overview.stats.national_average?.value ?? 0} />
+        <RoleExplorer benchmarks={benchmarks} sectors={sectors} sources={sources} />
+        <SectorChart sectors={sectors} sources={sources} />
+        <AgeCurve groups={overview.age_groups} sources={sources} />
+        <SubmitForm sectors={sectors} cities={cities} benchmarks={benchmarks} onSubmitted={refreshCities} />
+        <Sources sources={overview.sources} />
+      </main>
 
       <footer className="footer">
         <p>
-          Built by <strong>Yahia Raki</strong> with Laravel, React, MySQL, GSAP and Docker.
-        </p>
-        <p className="muted">
-          Figures come from the public sources listed above and from anonymous submissions. They are indicative, not
-          official statistics. Always check the source and its basis (gross, net or expectation).
+          Made by Yahia Raki with Laravel, React, MySQL, GSAP and Docker. Figures are indicative, not official
+          statistics: check each one’s source and whether it is gross pay, net pay or an expectation.
         </p>
       </footer>
     </>

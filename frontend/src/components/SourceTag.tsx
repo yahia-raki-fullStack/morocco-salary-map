@@ -1,18 +1,20 @@
 import type { Source } from '../api'
-import { basisLabel } from '../format'
+import { basisLabel, trustLabel } from '../format'
 
-export default function SourceTag({ source, compact = false }: { source?: Source; compact?: boolean }) {
+/** "Paylab, gross pay" as a link to the source. Unverified sources say so in words, not only in colour. */
+export default function SourceTag({ source, short = false }: { source?: Source; short?: boolean }) {
   if (!source) return null
+  const name = source.publisher.split(' (')[0]
   return (
     <a
-      className={`source-tag rel-${source.reliability}`}
+      className={`source-tag trust-${source.reliability}`}
       href={source.url}
       target="_blank"
       rel="noreferrer"
-      title={`${source.name} · ${basisLabel[source.basis]} · ${source.reliability} reliability`}
+      title={`${source.name}: ${basisLabel[source.basis]}, ${trustLabel[source.reliability]}`}
     >
-      <span className="rel-dot" />
-      {compact ? source.publisher.split(' (')[0] : `${source.publisher.split(' (')[0]} · ${basisLabel[source.basis]}`}
+      {short ? name : `${name}, ${basisLabel[source.basis]}`}
+      {source.reliability === 'low' && <span className="unverified"> (unverified)</span>}
     </a>
   )
 }

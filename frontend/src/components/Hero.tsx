@@ -28,6 +28,44 @@ function swarm(items: Omit<Dot, 'y'>[], r: number) {
 const summary = (d: Dot) =>
   `${d.b.role}, ${d.b.sector.name}: ${describe(d.b)}${d.b.experience ? `, ${d.b.experience}` : ''}`
 
+type Note = { d: Dot; left: number; lines: [string, string] }
+
+/** Rough width of a 13px label in Readex Pro, which runs wide. */
+const textWidth = (s: string) => s.length * 7.2
+
+/**
+ * Names a few dots right on the chart, so "each dot is a job" is plain without hovering:
+ * a job most readers know, then the lowest and the highest figure. A label that would overlap one already
+ * placed is left out, which is how narrow screens end up with fewer labels.
+ */
+function placeNotes(order: Dot[], width: number, pad: number) {
+  const familiar = order.find((d) => d.b.role === 'Software Engineer')
+  const wanted = [familiar, order[0], order[order.length - 1]].filter((d): d is Dot => d != null)
+  const placed: Note[] = []
+  for (const d of wanted) {
+    if (placed.some((n) => n.d === d)) continue
+    const lines: [string, string] = [d.b.role, `${num(d.v)} MAD`]
+    const w = Math.max(...lines.map(textWidth))
+    const left = Math.min(Math.max(d.x - w / 2, pad), width - pad - w)
+    const clash = placed.some((n) => {
+      const nw = Math.max(...n.lines.map(textWidth))
+      return left < n.left + nw + 14 && left + w + 14 > n.left
+    })
+    if (!clash) placed.push({ d, left, lines })
+  }
+  return placed
+}
+
+/** The biggest group of identical asking salaries: the tall column of rings needs a word of explanation. */
+function tallestAskStack(dots: Dot[]) {
+  const groups = new Map<number, Dot[]>()
+  for (const d of dots) if (d.kind === 'ask') groups.set(d.v, [...(groups.get(d.v) ?? []), d])
+  const biggest = [...groups.values()].sort((a, b) => b.length - a.length)[0]
+  if (!biggest || biggest.length < 5) return null
+  const top = biggest.reduce((a, b) => (b.y < a.y ? b : a))
+  return { top, count: biggest.length, value: top.v }
+}
+
 /** How far from a dot a pointer still picks it: generous, so 8px dots work under a finger. */
 const PICK_RADIUS = 36
 
@@ -77,9 +115,16 @@ export default function Hero({
   const activeIndex = active ? order.indexOf(active) : -1
   const median = order[Math.floor(order.length / 2)]
 
+  // Vertical layout: reference labels on top, the swarm, a band for the job labels, then the axis.
   const spread = Math.max(40, ...dots.map((d) => Math.abs(d.y))) + r + 4
-  const H = spread * 2 + 70
-  const mid = spread + 36
+  const mid = 36 + spread
+  const swarmBottom = mid + spread
+  const NOTE_BAND = 42
+  const axisY = swarmBottom + NOTE_BAND
+  const H = axisY + 46
+
+  const notes = useMemo(() => placeNotes(order, width, pad), [order, width])
+  const stack = useMemo(() => tallestAskStack(dots), [dots])
 
   // The page's one orchestrated entrance: the question, the headline word by word, then every job drops into place.
   useGSAP(
@@ -91,8 +136,10 @@ export default function Hero({
         .from('.hero-lede', { y: 14, opacity: 0, duration: DUR.base }, 0.4)
         .from('.tick, .tick-label', { opacity: 0, duration: DUR.base }, 0.55)
         .from('.swarm-dot', { y: -60, opacity: 0, duration: 0.7, stagger: { each: 0.012, from: 'start' } }, 0.6)
-        .from('.ref-line line', { drawSVG: '0%', duration: DUR.slow, ease: EASE.move, stagger: 0.15 }, 1.6)
+        // Dashed lines grow downwards with scaleY: drawing them stroke by stroke would replace their dash pattern.
+        .from('.ref-line line', { scaleY: 0, transformOrigin: '50% 0%', duration: DUR.slow, ease: EASE.move, stagger: 0.15 }, 1.6)
         .from('.ref-label', { opacity: 0, x: -6, duration: DUR.base, stagger: 0.15 }, 1.8)
+        .from('.note', { opacity: 0, y: 6, duration: DUR.base, stagger: 0.12 }, 1.9)
         .from('.readout > *, .facts > div', { y: 10, opacity: 0, duration: DUR.base, stagger: 0.06 }, 1.7)
     },
     { scope: root },
@@ -174,8 +221,8 @@ export default function Hero({
         >
           {SCALE_TICKS.map((t) => (
             <g key={t} transform={`translate(${x(t)} 0)`}>
-              <line y1={30} y2={H - 26} className="tick" />
-              <text y={H - 6} textAnchor="middle" className="tick-label">
+              <line y1={30} y2={axisY} className="tick" />
+              <text y={axisY + 18} textAnchor="middle" className="tick-label">
                 {kmad(t)}
               </text>
             </g>
@@ -185,12 +232,47 @@ export default function Hero({
             { v: avg, label: `Average ${num(avg)}`, y: 10 },
           ].map((ref) => (
             <g key={ref.label} className="ref-line" transform={`translate(${x(ref.v)} 0)`}>
-              <line y1={ref.y - 10} y2={H - 26} />
+              <line y1={ref.y - 10} y2={axisY} />
               <text y={ref.y} x={6} className="ref-label">
                 {ref.label}
               </text>
             </g>
           ))}
+          <g className="axis-caption">
+            <text x={pad} y={axisY + 40}>Lower pay</text>
+            <text x={width / 2} y={axisY + 40} textAnchor="middle">
+              Monthly pay in MAD
+            </text>
+            <text x={width - pad} y={axisY + 40} textAnchor="end">
+              Higher pay
+            </text>
+          </g>
+          {notes.map((n) => (
+            <g key={n.d.b.id} className="note" aria-hidden>
+              <line x1={n.d.x} x2={n.d.x} y1={mid + n.d.y + r + 2} y2={swarmBottom + 4} className="note-leader" />
+              <text x={n.left} y={swarmBottom + 18} className="note-role">
+                {n.lines[0]}
+              </text>
+              <text x={n.left} y={swarmBottom + 33} className="note-value">
+                {n.lines[1]}
+              </text>
+            </g>
+          ))}
+          {/* On phones the dots are too close together to leave room for this note. */}
+          {stack && width >= 640 && (
+            <text
+              className="note note-stack"
+              aria-hidden
+              x={stack.top.x + (stack.top.x < width / 2 ? r + 10 : -r - 10)}
+              y={mid + stack.top.y + 4}
+              textAnchor={stack.top.x < width / 2 ? 'start' : 'end'}
+            >
+              <tspan>{stack.count} jobs where candidates</tspan>
+              <tspan x={stack.top.x + (stack.top.x < width / 2 ? r + 10 : -r - 10)} dy={15}>
+                ask for exactly {num(stack.value)}
+              </tspan>
+            </text>
+          )}
           {dots.map((d) => (
             <circle key={d.b.id} className={`swarm-dot kind-${d.kind}`} cx={d.x} cy={mid + d.y} r={r} />
           ))}

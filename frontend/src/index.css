@@ -89,6 +89,12 @@ code { background: var(--haze); padding: 1px 6px; border-radius: 4px; }
 .swarm-dot.kind-paid { fill: var(--citron); }
 .swarm-dot.kind-ask { fill: var(--majorelle); stroke: #fff; stroke-width: 1.6; }
 .swarm-dot.kind-rough { fill: rgba(255,255,255,0.35); }
+.note { pointer-events: none; }
+.note-leader { stroke: rgba(255,255,255,0.55); stroke-width: 1; }
+.note-role { fill: #fff; font-size: 13px; font-weight: 500; }
+.note-value { fill: #d6d3ff; font-size: 13px; }
+.note-stack { fill: #fff; font-size: 13px; }
+.axis-caption text { fill: #b9b4f5; font-size: 12px; }
 .halo { fill: none; stroke: #fff; stroke-width: 2.5; pointer-events: none; }
 
 .readout { margin-top: 16px; font-size: 16px; color: #e6e4ff; }

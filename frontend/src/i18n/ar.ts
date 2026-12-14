@@ -181,6 +181,7 @@ const ar: Dict = {
     payHint: 'قبل الضريبة والاقتطاعات الاجتماعية، مع المكافآت المنتظمة.',
     submit: 'أضف أجري',
     sending: 'جارٍ الإرسال…',
+    waking: 'كان الخادم في وضع السكون وهو يعمل الآن. قد يستغرق ذلك دقيقة.',
     thanks: 'تمت إضافة أجرك.',
     needsMore: (city: string, left: number) => `تم الحفظ. تحتاج ${city} إلى ${moreAnswers(left)} قبل أن يظهر وسيطها.`,
     counted: (city: string, n: number) => `تم الحفظ. أصبح وسيط ${city} يضم ${answersObj(n)}.`,

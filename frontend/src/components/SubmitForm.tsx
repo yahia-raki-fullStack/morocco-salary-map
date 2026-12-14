@@ -18,6 +18,13 @@ export default function SubmitForm({
   const { t, lang } = useLang()
   const tf = t.form
   const [status, setStatus] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
+  // A slow answer usually means the free-tier server is waking up; say so rather than look stuck.
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (status !== 'sending') return
+    const timer = window.setTimeout(() => setSlow(true), 4000)
+    return () => clearTimeout(timer)
+  }, [status])
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState<{ slug: string; count: number; needed: number } | null>(null)
   const roles = useMemo(
@@ -53,6 +60,7 @@ export default function SubmitForm({
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
+    setSlow(false)
     setStatus('sending')
     try {
       const res = await api.submit({
@@ -159,6 +167,11 @@ export default function SubmitForm({
             <button className="btn" disabled={status === 'sending'}>
               {status === 'sending' ? tf.sending : tf.submit}
             </button>
+            {status === 'sending' && slow && (
+              <p className="waking" role="status">
+                {tf.waking}
+              </p>
+            )}
             {status === 'error' && (
               <p className="error" role="alert">
                 {message}

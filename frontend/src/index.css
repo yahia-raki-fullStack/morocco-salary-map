@@ -293,6 +293,7 @@ input:focus, select:focus { border-color: var(--majorelle); outline: none; box-s
 .share-form .wide { grid-column: 1 / -1; }
 .form-end { grid-column: 1 / -1; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .error { color: #b3261e; margin: 0; }
+.waking { color: var(--ink-soft); margin: 0; font-size: 15px; }
 /* Hidden without being moved off-screen: a far-left position makes right-to-left pages scroll sideways. */
 .hp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; opacity: 0; pointer-events: none; }
 .thanks { max-width: 640px; border-inline-start: 4px solid var(--citron); padding-block: 8px; padding-inline: 20px 0; }

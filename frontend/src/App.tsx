@@ -11,6 +11,7 @@ import SectorChart from './components/SectorChart'
 import AgeCurve from './components/AgeCurve'
 import SubmitForm from './components/SubmitForm'
 import Sources from './components/Sources'
+import snapshot from './data/snapshot.json'
 import { applyLang, dictFor, initialLang, LangContext, langName, LANGS, type Lang } from './i18n'
 
 const SECTIONS = ['cities', 'jobs', 'sectors', 'age', 'sources'] as const
@@ -28,14 +29,14 @@ export default function App() {
   }, [])
   const t = dictFor(lang)
   const langValue = useMemo(() => ({ lang, t, setLang }), [lang, t, setLang])
-  const [overview, setOverview] = useState<Overview | null>(null)
-  const [sectors, setSectors] = useState<Sector[]>([])
-  const [benchmarks, setBenchmarks] = useState<Benchmark[]>([])
-  const [cities, setCities] = useState<City[]>([])
-  const [error, setError] = useState<string | null>(null)
+  // The page draws at once from the saved copy of the published figures, then swaps in the live answer
+  // (which adds visitor medians). If the API is asleep or down, the saved copy stays and nothing is lost.
+  const [overview, setOverview] = useState<Overview>(snapshot.overview as Overview)
+  const [sectors, setSectors] = useState<Sector[]>(snapshot.sectors as Sector[])
+  const [benchmarks, setBenchmarks] = useState<Benchmark[]>(snapshot.benchmarks as Benchmark[])
+  const [cities, setCities] = useState<City[]>(snapshot.cities as City[])
   const [current, setCurrent] = useState<string | null>(null)
   const nav = useRef<HTMLElement>(null)
-  const ready = overview != null
 
   useEffect(() => {
     Promise.all([api.overview(), api.sectors(), api.benchmarks(), api.cities()])
@@ -45,7 +46,7 @@ export default function App() {
         setBenchmarks(b)
         setCities(c)
       })
-      .catch((e: Error) => setError(e.message))
+      .catch(() => {})
   }, [])
 
   const refreshCities = useCallback(() => {
@@ -55,7 +56,7 @@ export default function App() {
 
   const sources = useMemo(() => {
     const map: Record<string, Source> = {}
-    overview?.sources.forEach((s) => (map[s.key] = s))
+    overview.sources.forEach((s) => (map[s.key] = s))
     return map
   }, [overview])
 
@@ -63,7 +64,6 @@ export default function App() {
   // "Show all", the other sector tab, fonts loading), recompute them all, or a reveal waits at a spot the
   // section has left and the chart stays empty.
   useEffect(() => {
-    if (!ready) return
     const page = document.querySelector('main')
     if (!page) return
     let timer = 0
@@ -76,12 +76,12 @@ export default function App() {
       clearTimeout(timer)
       ro.disconnect()
     }
-  }, [ready])
+  }, [])
 
   // The nav marks the section being read, and slides away while reading down so it never covers a chart.
   useGSAP(
     () => {
-      if (!ready || !nav.current) return
+      if (!nav.current) return
       ScrollTrigger.create({ trigger: '#top', start: 'top top', end: 'bottom 40%', onToggle: (t) => t.isActive && setCurrent(null) })
       for (const id of [...SECTIONS, 'share']) {
         ScrollTrigger.create({ trigger: `#${id}`, start: 'top 40%', end: 'bottom 40%', onToggle: (t) => t.isActive && setCurrent(id) })
@@ -100,33 +100,8 @@ export default function App() {
       el.addEventListener('focusin', show)
       return () => el.removeEventListener('focusin', show)
     },
-    { dependencies: [ready] },
+    { dependencies: [] },
   )
-
-  if (error) {
-    return (
-      <main className="state">
-        <h1>{t.state.failed}</h1>
-        <p>{error}</p>
-        <p>
-          <button type="button" className="btn" onClick={() => window.location.reload()}>
-            {t.state.retry}
-          </button>
-        </p>
-      </main>
-    )
-  }
-
-  if (!overview) {
-    return (
-      <div className="loading" aria-busy="true">
-        <p className="hero-ar" lang={t.hero.tagline.lang} dir={t.hero.tagline.lang === 'ar' ? 'rtl' : 'ltr'}>
-          {t.hero.tagline.text}
-        </p>
-        <p className="loading-text">{t.state.loading}</p>
-      </div>
-    )
-  }
 
   return (
     <LangContext.Provider value={langValue}>

@@ -97,10 +97,16 @@ export interface SubmissionInput {
   website?: string
 }
 
+// Where the API lives: the same site in Docker, another host once deployed (set VITE_API_URL at build time).
+const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
+
+// A sleeping free-tier API takes about a minute to wake, so allow it 90 seconds before giving up.
+const TIME_LIMIT = 90_000
+
 /** Fetch with a time limit, so a server that never answers ends in an error message instead of an endless spinner. */
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
   try {
-    return await fetch(`/api${path}`, { ...init, signal: AbortSignal.timeout(15000) })
+    return await fetch(`${API}${path}`, { ...init, signal: AbortSignal.timeout(TIME_LIMIT) })
   } catch (err) {
     throw new Error(
       (err as Error).name === 'TimeoutError'

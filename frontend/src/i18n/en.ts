@@ -174,6 +174,7 @@ const en = {
     payHint: 'Before tax and social security, including regular bonuses.',
     submit: 'Add my salary',
     sending: 'Adding your salary…',
+    waking: 'The server was asleep and is starting up. This can take up to a minute.',
     thanks: 'Salary added.',
     needsMore: (city: string, left: number) =>
       `Saved. ${city} needs ${plural(left, 'more answer', 'more answers')} before its community median appears.`,

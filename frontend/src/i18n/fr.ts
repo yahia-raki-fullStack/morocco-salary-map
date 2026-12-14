@@ -176,6 +176,7 @@ const fr: Dict = {
     payHint: 'Avant impôt et cotisations sociales, primes régulières comprises.',
     submit: 'Ajouter mon salaire',
     sending: 'Envoi en cours…',
+    waking: 'Le serveur était en veille et redémarre. Cela peut prendre jusqu’à une minute.',
     thanks: 'Salaire ajouté.',
     needsMore: (city: string, left: number) =>
       `Enregistré. Il manque ${plural(left, 'réponse', 'réponses')} à ${city} avant d’afficher sa médiane.`,

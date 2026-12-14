@@ -57,7 +57,10 @@ Submissions are validated, limited to 5 a minute and 20 a day per address, and h
 
 ## The data
 
-All reference data lives in [`backend/database/data/salary-data.json`](backend/database/data/salary-data.json) and is loaded by the seeder on every start (visitor submissions are kept). To update a figure, edit the JSON and run `docker compose restart api`.
+All reference data lives in [`backend/database/data/salary-data.json`](backend/database/data/salary-data.json) and is loaded into the database whenever the file has changed (visitor submissions are kept). To update a figure:
+
+1. Edit the JSON and run `docker compose restart api`.
+2. Run `npm run snapshot` in `frontend/` and commit `frontend/src/data/snapshot.json`. The page draws from this saved copy before the API answers, so it opens instantly even when the online API is asleep.
 
 | Source | What it gives | Basis | Reliability |
 | --- | --- | --- | --- |
@@ -74,12 +77,37 @@ Things to know:
 - **No public source gives pay by city in MAD.** City figures are our estimate: the Paylab national average moved by the city's published difference. The site labels them as estimates.
 - Low-reliability figures are drawn with a striped bar.
 
+## Put it online (free)
+
+Three free services, no bank card:
+
+| Part | Host | Free plan limits |
+| --- | --- | --- |
+| The page | GitHub Pages | public repositories only |
+| The API | [Render](https://render.com) | sleeps after 15 idle minutes and takes about a minute to wake; 750 hours a month |
+| The database | [TiDB Cloud](https://tidbcloud.com) Starter, MySQL-compatible | 5 GiB, plus a monthly request allowance; slows down rather than charging if it runs out |
+
+The page opens instantly even while the API sleeps: it draws from its saved copy of the published figures, then swaps in live data, including visitor medians, once the API wakes. A visitor who sends a salary while the API sleeps is told it is starting up.
+
+**1. Database (TiDB Cloud).** Sign up, create a free **Starter** cluster in AWS Frankfurt (eu-central-1), the closest region to Morocco, and open **Connect**. Note the host, port (4000), user and password. It uses the cluster's ready-made `test` database.
+
+**2. API (Render).** Sign in with GitHub, choose **New > Blueprint** and pick this repository. Render reads [`render.yaml`](render.yaml), then asks for `DB_HOST`, `DB_USERNAME` and `DB_PASSWORD` from step 1. The first deploy creates the tables and loads the data. Copy the service address, for example `https://morocco-salary-map-api.onrender.com`, and check that `/api/overview` on it answers.
+
+**3. Page (GitHub Pages).** In the repository settings:
+
+- **Pages:** set **Source** to **GitHub Actions**.
+- **Secrets and variables > Actions > Variables:** add `API_URL` = the Render address plus `/api`.
+
+Then run **Actions > Publish the page > Run workflow**. Later pushes that change `frontend/` publish by themselves. The site is at `https://yahia-raki-fullstack.github.io/morocco-salary-map/`.
+
+If the page moves to another address, update `CORS_ALLOWED_ORIGINS` in Render so the API keeps accepting calls from it.
+
 ## Project layout
 
 ```
 backend/    Laravel API: migrations, models, seeder, controllers, routes/api.php
 frontend/   React app: src/components (Hero, CityMap, RoleExplorer, SectorChart, AgeCurve, SubmitForm, Sources)
-docker/     Dockerfiles for api (PHP-FPM) and web (nginx + React build), nginx.conf
+docker/     Dockerfiles for api (PHP-FPM) and web (nginx + React build); render/ is the one-container API for Render
 docker-compose.yml
 ```
 

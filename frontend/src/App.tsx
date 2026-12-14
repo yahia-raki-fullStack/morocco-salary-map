@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { useGSAP } from '@gsap/react'
 import { api, type Benchmark, type City, type Overview, type Sector, type Source } from './api'
+import { DUR, EASE, reduceMotion } from './motion'
 import Hero from './components/Hero'
 import CityMap from './components/CityMap'
 import RoleExplorer from './components/RoleExplorer'
@@ -8,12 +12,23 @@ import AgeCurve from './components/AgeCurve'
 import SubmitForm from './components/SubmitForm'
 import Sources from './components/Sources'
 
+const SECTIONS = [
+  { id: 'cities', label: 'Cities' },
+  { id: 'jobs', label: 'Jobs' },
+  { id: 'sectors', label: 'Sectors' },
+  { id: 'age', label: 'Age' },
+  { id: 'sources', label: 'Sources' },
+]
+
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [sectors, setSectors] = useState<Sector[]>([])
   const [benchmarks, setBenchmarks] = useState<Benchmark[]>([])
   const [cities, setCities] = useState<City[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [current, setCurrent] = useState<string | null>(null)
+  const nav = useRef<HTMLElement>(null)
+  const ready = overview != null
 
   useEffect(() => {
     Promise.all([api.overview(), api.sectors(), api.benchmarks(), api.cities()])
@@ -37,6 +52,33 @@ export default function App() {
     return map
   }, [overview])
 
+  // The nav marks the section being read, and slides away while reading down so it never covers a chart.
+  useGSAP(
+    () => {
+      if (!ready || !nav.current) return
+      ScrollTrigger.create({ trigger: '#top', start: 'top top', end: 'bottom 40%', onToggle: (t) => t.isActive && setCurrent(null) })
+      for (const { id } of [...SECTIONS, { id: 'share' }]) {
+        ScrollTrigger.create({ trigger: `#${id}`, start: 'top 40%', end: 'bottom 40%', onToggle: (t) => t.isActive && setCurrent(id) })
+      }
+      if (reduceMotion) return
+      const hide = gsap.to(nav.current, { yPercent: -100, duration: DUR.quick, ease: EASE.move, paused: true })
+      ScrollTrigger.create({
+        start: 120,
+        end: 'max',
+        onUpdate: (t) => (t.direction === 1 ? hide.play() : hide.reverse()),
+        onLeaveBack: () => hide.reverse(),
+      })
+      // Fonts change heights after they load; recompute every trigger once they have.
+      document.fonts?.ready.then(() => ScrollTrigger.refresh())
+      // Tabbing back into the nav brings it back.
+      const el = nav.current
+      const show = () => hide.reverse()
+      el.addEventListener('focusin', show)
+      return () => el.removeEventListener('focusin', show)
+    },
+    { dependencies: [ready] },
+  )
+
   if (error) {
     return (
       <main className="state">
@@ -51,28 +93,34 @@ export default function App() {
 
   if (!overview) {
     return (
-      <main className="state">
-        <p>Loading salaries…</p>
-      </main>
+      <div className="loading" aria-busy="true">
+        <p className="hero-ar" lang="ar" dir="rtl">
+          كم يربح المغاربة؟
+        </p>
+        <p className="loading-text">Loading salaries…</p>
+      </div>
     )
   }
 
   return (
     <>
-      <nav className="nav">
+      <a className="skip" href="#cities">
+        Skip to the charts
+      </a>
+      <nav className="nav" ref={nav} aria-label="Sections">
         <a href="#top" className="brand">
           Morocco Salary Map
         </a>
         <div className="nav-links">
-          <a href="#cities">Cities</a>
-          <a href="#jobs">Jobs</a>
-          <a href="#sectors">Sectors</a>
-          <a href="#age">Age</a>
-          <a href="#sources">Sources</a>
-          <a href="#share" className="nav-cta">
-            Add your salary
-          </a>
+          {SECTIONS.map((s) => (
+            <a key={s.id} href={`#${s.id}`} aria-current={current === s.id ? 'location' : undefined}>
+              {s.label}
+            </a>
+          ))}
         </div>
+        <a href="#share" className="nav-cta" aria-current={current === 'share' ? 'location' : undefined}>
+          Add your salary
+        </a>
       </nav>
 
       <Hero overview={overview} benchmarks={benchmarks} sources={sources} />

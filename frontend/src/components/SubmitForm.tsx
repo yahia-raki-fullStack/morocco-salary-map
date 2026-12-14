@@ -1,5 +1,7 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import gsap from 'gsap'
 import { api, type Benchmark, type City, type Sector } from '../api'
+import { DUR, EASE } from '../motion'
 
 export default function SubmitForm({
   sectors,
@@ -15,6 +17,21 @@ export default function SubmitForm({
   const [status, setStatus] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
   const [message, setMessage] = useState('')
   const roles = useMemo(() => [...new Set(benchmarks.map((b) => b.role))].sort(), [benchmarks])
+  const thanks = useRef<HTMLDivElement>(null)
+  const firstField = useRef<HTMLInputElement>(null)
+  const returning = useRef(false)
+
+  // Keyboard and screen reader users land on the result of what they just did.
+  useEffect(() => {
+    if (status === 'done' && thanks.current) {
+      thanks.current.focus()
+      gsap.from(thanks.current, { opacity: 0, y: 14, duration: DUR.base, ease: EASE.enter })
+    }
+    if (status === 'idle' && returning.current) {
+      returning.current = false
+      firstField.current?.focus()
+    }
+  }, [status])
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -49,10 +66,17 @@ export default function SubmitForm({
       </div>
 
       {status === 'done' ? (
-        <div className="thanks" role="status">
+        <div className="thanks" role="status" tabIndex={-1} ref={thanks}>
           <p className="thanks-title">Salary added.</p>
           <p>{message}</p>
-          <button type="button" className="btn quiet" onClick={() => setStatus('idle')}>
+          <button
+            type="button"
+            className="btn quiet"
+            onClick={() => {
+              returning.current = true
+              setStatus('idle')
+            }}
+          >
             Add another salary
           </button>
         </div>
@@ -60,7 +84,7 @@ export default function SubmitForm({
         <form className="share-form" onSubmit={onSubmit}>
           <label className="field wide">
             <span>Job title</span>
-            <input name="role" list="role-list" required minLength={2} maxLength={80} placeholder="Full-stack developer" />
+            <input ref={firstField} name="role" list="role-list" required minLength={2} maxLength={80} placeholder="Full-stack developer" />
             <datalist id="role-list">
               {roles.map((r) => (
                 <option key={r} value={r} />
@@ -99,7 +123,19 @@ export default function SubmitForm({
           </label>
           <label className="field">
             <span>Gross pay a month, in MAD</span>
-            <input name="monthly_gross" type="number" inputMode="numeric" min={1000} max={500000} required placeholder="12000" />
+            <input
+              name="monthly_gross"
+              type="number"
+              inputMode="numeric"
+              min={1000}
+              max={500000}
+              required
+              placeholder="12000"
+              aria-describedby="gross-hint"
+            />
+            <small id="gross-hint" className="field-hint">
+              Before tax and social security, including regular bonuses.
+            </small>
           </label>
           {/* Honeypot: people never see this field, bots fill it in. */}
           <input name="website" className="hp" tabIndex={-1} autoComplete="off" aria-hidden />

@@ -10,7 +10,7 @@ const topo = require('world-atlas/countries-50m.json')
 const geoms = topo.objects.countries.geometries
 
 const MOROCCO = ['504', '732'] // Morocco, and the Sahara drawn as part of it as on Moroccan maps
-const NEIGHBOURS = ['012', '478', '724', '620'] // Algeria, Mauritania, Spain, Portugal: faint context only
+const NEIGHBOURS = ['012', '478', '466', '724', '620'] // Algeria, Mauritania, Mali, Spain, Portugal: faint context only
 
 const round = (v) => (Array.isArray(v) ? v.map(round) : Math.round(v * 1000) / 1000)
 // d3-geo reads ring direction: a ring wound the "wrong" way is drawn as the whole globe minus the country.
